@@ -9,7 +9,10 @@ A modern, responsive, high-performance landing page showcasing **Agent Monitor**
 - **Architectural Comparison**: Side-by-side comparison illustrating why prompt-layer safety fails and why runtime control boundaries are required.
 - **14-Stage Universal Boundary Breakdown**: Complete interactive grid detailing every stage in the fail-closed pipeline.
 - **Bento Feature Grid**: Highlights MCP transparent proxying, SQLite WAL kill switch, secret redaction, auto-Git exclusion, and SHA-256 audit ledger.
-- **Drop-in Quickstart**: Tabbed code switcher for CLI, Claude Desktop, Cursor IDE, and TypeScript SDK with one-click copy buttons.
+- **OWASP Agentic Top 10 (2026) Mapping**: Expandable ASI01–ASI10 table showing which stages address each risk, including honest *Partial* / *Out of scope* rows.
+- **Product Preview**: Live SSE incident-feed mockup of the `localhost:4040` dashboard and real `agent-monitor audit verify` tamper-detection output.
+- **Drop-in Quickstart**: Tabbed code switcher for CLI, Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and TypeScript SDK, with copy-paste-valid JSON and one-click copy buttons.
+- **Pro Waitlist**: Email + team-size form posting to Formspree (works without JavaScript; enhanced with inline success/error states).
 - **Zero Build Requirement**: Pure HTML5, modern Tailwind CSS via CDN, and Lucide icons. Runs instantly in any browser.
 
 ---
