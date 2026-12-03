@@ -2,7 +2,13 @@ import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import { createDatabase, SessionRepository } from "@agent-monitor/server";
-import { validatePolicy, MAX_POLICY_BYTES } from "@agent-monitor/core";
+import {
+  validatePolicy,
+  MAX_POLICY_BYTES,
+  listPolicyPresets,
+  getPolicyPreset,
+} from "@agent-monitor/core";
+import { ensureGitIgnore } from "../storage.js";
 
 export interface PolicyCliOptions {
   workspace?: string;
@@ -300,4 +306,182 @@ export async function runPolicyValidateCommand(
     console.error(pc.red(`\n❌ Validation Error: ${err.message}\n`));
     process.exitCode = 1;
   }
+}
+
+export async function runPolicyPresetListCommand(
+  options: { json?: boolean } = {},
+): Promise<void> {
+  const presets = listPolicyPresets();
+
+  if (options.json) {
+    console.log(JSON.stringify({ presets }, null, 2));
+    return;
+  }
+
+  console.log(pc.bold("\nAGENT MONITOR — Curated Policy Presets (v4.2.0)\n"));
+  for (const preset of presets) {
+    console.log(
+      `  ${pc.cyan(pc.bold(preset.id.padEnd(8)))} - ${pc.bold(preset.name)}`,
+    );
+    console.log(`    ${pc.dim(preset.description)}`);
+    console.log(
+      `    Default: ${pc.yellow(preset.defaultDecision)} | Rules: ${preset.rules.length} | Timeout: ${preset.timeoutMs / 1000}s`,
+    );
+    console.log();
+  }
+  console.log(
+    pc.dim(
+      "To apply a preset: agent-monitor policy preset use <id> [--force]\n",
+    ),
+  );
+}
+
+export async function runPolicyPresetShowCommand(
+  presetName: string,
+  options: { json?: boolean } = {},
+): Promise<void> {
+  const preset = getPolicyPreset(presetName);
+  if (!preset) {
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          { error: `Unknown policy preset: '${presetName}'` },
+          null,
+          2,
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.error(pc.red(`\n❌ Unknown policy preset: '${presetName}'`));
+    console.log(pc.dim("Run 'agent-monitor policy preset list' to view available presets.\n"));
+    process.exitCode = 1;
+    return;
+  }
+
+  if (options.json) {
+    console.log(JSON.stringify(preset, null, 2));
+    return;
+  }
+
+  console.log(pc.bold(`\nAGENT MONITOR — Preset Details: ${pc.cyan(preset.id)}`));
+  console.log(`  Name:        ${preset.name}`);
+  console.log(`  Description: ${preset.description}`);
+  console.log(`  Default:     ${pc.yellow(preset.defaultDecision)}`);
+  console.log(`  Timeout:     ${preset.timeoutMs / 1000}s`);
+  console.log(pc.bold(`\n  Rules (${preset.rules.length}):`));
+
+  for (const r of preset.rules) {
+    const color =
+      r.decision === "DENY"
+        ? pc.red
+        : r.decision === "ASK"
+          ? pc.yellow
+          : pc.green;
+    console.log(`    [${color(r.decision)}] ${pc.bold(r.id)} - ${r.name || ""}`);
+    if (r.action) console.log(`      Action:  ${r.action}`);
+    if (r.path) console.log(`      Path:    ${r.path}`);
+    if (r.command) console.log(`      Command: ${r.command}`);
+    if (r.reason) console.log(`      Reason:  ${pc.dim(r.reason)}`);
+  }
+  console.log();
+}
+
+export async function runPolicyPresetUseCommand(
+  presetName: string,
+  options: { workspace?: string; force?: boolean; json?: boolean } = {},
+): Promise<void> {
+  const preset = getPolicyPreset(presetName);
+  if (!preset) {
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          { error: `Unknown policy preset: '${presetName}'` },
+          null,
+          2,
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.error(pc.red(`\n❌ Unknown policy preset: '${presetName}'`));
+    console.log(pc.dim("Run 'agent-monitor policy preset list' to view available presets.\n"));
+    process.exitCode = 1;
+    return;
+  }
+
+  const workspaceRoot = path.resolve(options.workspace || process.cwd());
+  const configPath = path.join(workspaceRoot, "agent-monitor.config.json");
+
+  if (fs.existsSync(configPath) && !options.force) {
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            applied: false,
+            error: "Config file already exists. Use force=true to overwrite.",
+          },
+          null,
+          2,
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.log(pc.yellow(`\n⚠️  Configuration file already exists:`));
+    console.log(`   ${pc.white(configPath)}`);
+    console.log(
+      pc.dim(`\nUse --force to overwrite existing configuration with preset '${preset.id}'.\n`),
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const configContent = {
+    policy: {
+      default: preset.defaultDecision,
+    },
+    approval: {
+      timeoutMs: preset.timeoutMs,
+    },
+    rules: preset.rules,
+  };
+
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify(configContent, null, 2) + "\n",
+    "utf8",
+  );
+  ensureGitIgnore(workspaceRoot);
+
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          applied: true,
+          preset: preset.id,
+          configPath,
+          rulesCount: preset.rules.length,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  console.log(
+    pc.bold(pc.green(`\n✓ Successfully applied preset '${pc.cyan(preset.id)}'`)),
+  );
+  console.log(`  Config location: ${pc.white(configPath)}`);
+  console.log(`  Rules injected:  ${pc.bold(String(preset.rules.length))}`);
+  console.log(`  Default mode:    ${pc.yellow(preset.defaultDecision)}`);
+  console.log(
+    pc.dim(`  ✓ Ensured .agent-monitor/ is excluded in .gitignore\n`),
+  );
+  console.log(pc.bold("Next steps:"));
+  console.log(
+    `  1. Test your policy: agent-monitor policy check --command "git push origin main"`,
+  );
+  console.log(`  2. Run an agent:     agent-monitor run --task "Your task"\n`);
 }

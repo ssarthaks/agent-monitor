@@ -2,7 +2,6 @@ import {
   PolicyEngine,
   RiskAnalyzer,
   BehavioralEngine,
-  AgentEvent,
 } from "@agent-monitor/core";
 import { SessionRepository } from "@agent-monitor/server";
 import { ApprovalManager, EventSink } from "@agent-monitor/agent";

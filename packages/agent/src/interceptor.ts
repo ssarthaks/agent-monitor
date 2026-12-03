@@ -1,6 +1,4 @@
 import {
-  ActionCategory,
-  ActionKind,
   ActionStartedEvent,
   ActionCompletedEvent,
   ActionFailedEvent,
@@ -243,12 +241,13 @@ export class ActionInterceptor {
     // 0.1 Behavioral Engine Evaluation
     let hasPriorSensitiveRead = false;
     let hasPriorWorkspaceWrite = false;
+    let bMatches: any[] = [];
     if (this.behavioralEngine) {
       const bCtx = this.behavioralEngine.getContext(ctx.sessionId);
       hasPriorSensitiveRead = bCtx.sensitiveReads.length > 0;
       hasPriorWorkspaceWrite = bCtx.workspaceWrites.length > 0;
 
-      const bMatches = this.behavioralEngine.evaluate(ctx.sessionId, {
+      bMatches = this.behavioralEngine.evaluate(ctx.sessionId, {
         actionId,
         kind: tool.actionKind,
         category: tool.category,
@@ -299,6 +298,15 @@ export class ActionInterceptor {
         hasPriorWorkspaceWrite,
       },
     );
+
+    // 3.1 Doom-Loop Protection: Escalate repeated identical actions to ASK
+    const loopMatch = bMatches.find(
+      (m) => m.ruleId === "SEC_REPETITIVE_FAILURE_LOOP",
+    );
+    if (loopMatch && policyEval.decision === "ALLOW") {
+      policyEval.decision = "ASK";
+      policyEval.reason = `[Doom-Loop Guardrail] ${loopMatch.reason}`;
+    }
 
     // 4. Emit policy.evaluated Event
     const policyEvent: PolicyEvaluatedEvent = {
