@@ -9,6 +9,7 @@ import {
   RiskAnalyzer,
   PolicyEngine,
   ApprovalRequest,
+  BehavioralEngine,
 } from "@agent-monitor/core";
 import {
   createDatabase,
@@ -19,8 +20,11 @@ import {
 import {
   ActionInterceptor,
   ApprovalManager,
-  DeepSeekCodingAgent,
-  DeepSeekClient,
+  AutonomousCodingAgent,
+  UniversalLlmClient,
+  LlmProviderName,
+  resolveApiKey,
+  getDefaultModel,
   readFileTool,
   writeFileTool,
   listFilesTool,
@@ -32,6 +36,8 @@ import {
   printSummaryBanner,
 } from "../banner.js";
 import { resolveDatabasePath } from "../storage.js";
+import { sendDesktopNotification, sendWebhookAlert } from "../notify.js";
+import { createGitSnapshot } from "../git-snapshot.js";
 
 export interface RunCommandOptions {
   task: string;
@@ -40,9 +46,14 @@ export interface RunCommandOptions {
   webPort?: number;
   db?: string;
   config?: string;
+  provider?: string;
   model?: string;
+  baseUrl?: string;
   apiKey?: string;
+  maxTokens?: number;
+  maxCost?: number;
   keepAlive?: boolean;
+  headless?: boolean;
 }
 
 function loadEnvFiles(workspaceRoot: string) {
@@ -88,14 +99,30 @@ export async function runAgentCommand(
   const dbPath = resolveDatabasePath(workspaceRoot, { db: options.db });
   const serverPort =
     options.port || Number(process.env.AGENT_MONITOR_PORT) || 4040;
-  const webPort = options.webPort || Number(process.env.PORT) || 3000;
-  const model = options.model || process.env.DEEPSEEK_MODEL || "deepseek-chat";
-  const apiKey = options.apiKey || process.env.DEEPSEEK_API_KEY;
 
-  if (!apiKey) {
-    console.error("\n❌ ERROR: DEEPSEEK_API_KEY is required to run the agent.");
+  // Resolve LLM Provider & Model
+  const provider = (options.provider?.toLowerCase() ||
+    (process.env.DEEPSEEK_API_KEY
+      ? "deepseek"
+      : process.env.OPENAI_API_KEY
+        ? "openai"
+        : process.env.ANTHROPIC_API_KEY
+          ? "anthropic"
+          : process.env.GEMINI_API_KEY
+            ? "gemini"
+            : "deepseek")) as LlmProviderName;
+
+  const model = options.model || getDefaultModel(provider);
+  const resolvedKey = resolveApiKey(provider, options.apiKey);
+
+  if (!resolvedKey && provider !== "ollama") {
     console.error(
-      "Please add DEEPSEEK_API_KEY to your .env or .env.local file, or export it in your shell.\n",
+      pc.red(
+        `\n❌ ERROR: API key is required to run with provider '${provider}'.`,
+      ),
+    );
+    console.error(
+      `Please add ${provider.toUpperCase()}_API_KEY to your .env or pass --api-key <key>, or use --provider <other>.\n`,
     );
     process.exit(1);
   }
@@ -154,15 +181,15 @@ export async function runAgentCommand(
   const dashboardUrl = `${dashboardBase}/?sessionId=`;
 
   const sessionId = `ses_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`;
-  const agentId = "deepseek-coding-agent";
-  const agentName = "DeepSeek Coding Agent";
+  const agentId = `${provider}-coding-agent`;
+  const agentName = `${provider.toUpperCase()} Autonomous Agent (${model})`;
   const startTime = Date.now();
 
   const session: AgentSession = {
     id: sessionId,
     agentId,
     agentName,
-    provider: "deepseek",
+    provider,
     model,
     workspaceRoot,
     task: options.task,
@@ -198,6 +225,39 @@ export async function runAgentCommand(
     storage: repository,
     timeoutMs: policyEngine.getTimeoutMs(),
     onApprovalRequested: async (approval: ApprovalRequest) => {
+      // Trigger native OS desktop notification
+      sendDesktopNotification(
+        "Agent Monitor — Human Approval Required",
+        `${approval.actionKind}: ${approval.params.command || approval.params.path || "Action review required"}`,
+      );
+
+      // Trigger Webhook notification if configured
+      if (process.env.AGENT_MONITOR_WEBHOOK_URL) {
+        sendWebhookAlert(process.env.AGENT_MONITOR_WEBHOOK_URL, {
+          title: "Agent Monitor — Human Approval Required",
+          text: `Session ${sessionId} requires approval for ${approval.actionKind}:\n\`${approval.params.command || approval.params.path || ""}\``,
+          details: {
+            sessionId,
+            actionKind: approval.actionKind,
+            riskScore: approval.risk.score,
+            policy: approval.matchedPolicies.join(", "),
+          },
+        });
+      }
+
+      // Fail-closed in headless CI/CD mode
+      if (options.headless) {
+        console.log(
+          pc.bold(
+            pc.red(
+              "\n  [HEADLESS CI/CD] Auto-denying action (fail-closed security policy in headless mode)\n",
+            ),
+          ),
+        );
+        approvalManager.resolve(approval.id, "denied", "headless_ci_policy");
+        return;
+      }
+
       console.log(
         "\n" +
           pc.bold(
@@ -384,6 +444,7 @@ export async function runAgentCommand(
     riskAnalyzer: new RiskAnalyzer(),
     policyEngine,
     approvalManager,
+    behavioralEngine: new BehavioralEngine(),
   });
 
   // Register the 4 tools
@@ -397,18 +458,35 @@ export async function runAgentCommand(
     sessionId,
     agentId,
     agentName,
-    provider: "deepseek",
+    provider,
     model,
     workspaceRoot,
     task: options.task,
     timestamp: startTime,
   });
 
+  // Create Git Time Machine pre-session snapshot
+  const snapshotResult = createGitSnapshot(workspaceRoot, sessionId);
+  if (snapshotResult.success) {
+    console.log(
+      pc.dim(
+        `  📸 Git Time Machine: snapshot created (${snapshotResult.commitHash?.substring(0, 8)}) [ref: ${snapshotResult.ref}]`,
+      ),
+    );
+  }
+
   printStartupBanner(session, serverUrl, `${dashboardUrl}${sessionId}`);
 
-  // 7. Initialize and Run DeepSeek Agent
-  const client = new DeepSeekClient(apiKey);
-  const agent = new DeepSeekCodingAgent({
+  // 7. Initialize and Run Autonomous Agent
+  const client = new UniversalLlmClient({
+    provider,
+    model,
+    apiKey: resolvedKey,
+    baseUrl: options.baseUrl,
+  });
+  const agent = new AutonomousCodingAgent({
+    provider,
+    model,
     client,
     interceptor,
     context: {
@@ -416,7 +494,9 @@ export async function runAgentCommand(
       agentId,
       workspaceRoot,
     },
-    model,
+    maxSteps: 25,
+    maxTokens: options.maxTokens,
+    maxCostUsd: options.maxCost,
   });
 
   let sessionStatus: AgentSession["status"] = "completed";
@@ -489,6 +569,25 @@ export async function runAgentCommand(
   });
 
   printSummaryBanner(summary, durationMs);
+
+  if (options.headless) {
+    if (sessionStatus === "failed" || summary.errorsCount > 0 || (summary.blockedCount && summary.blockedCount > 0)) {
+      console.log(
+        pc.red(
+          pc.bold(
+            "❌ Headless CI/CD Check Failed: Agent encountered errors or blocked actions.\n",
+          ),
+        ),
+      );
+      process.exitCode = 1;
+    } else {
+      console.log(
+        pc.green(
+          pc.bold("✓ Headless CI/CD Check Passed: All policy checks satisfied.\n"),
+        ),
+      );
+    }
+  }
 
   if (server && options.keepAlive) {
     console.log(

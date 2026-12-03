@@ -1,4 +1,4 @@
-import { ApprovalRequest, ApprovalStatus } from '@agent-monitor/core';
+import { ApprovalRequest } from '@agent-monitor/core';
 
 export interface ApprovalStorage {
   createApproval(approval: ApprovalRequest): void;

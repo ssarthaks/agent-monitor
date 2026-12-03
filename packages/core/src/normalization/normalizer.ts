@@ -1,4 +1,4 @@
-import { ActionCategory, ActionKind, ActionSource } from "../actions/types.js";
+import { ActionCategory, ActionSource } from "../actions/types.js";
 import { CanonicalAction } from "./types.js";
 
 function extractPath(params: Record<string, any>): string {

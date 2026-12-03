@@ -278,21 +278,21 @@ export function matchCommand(
 export function matchesRule(
   rule: PolicyRule,
   action: EvaluatedAction,
-  context: PolicyActionContext,
+  context: PolicyActionContext = { workspaceRoot: process.cwd() },
 ): boolean {
   // Security Boundary: An ALLOW rule can never allow an action that is outside the workspace
-  if (context.isOutsideWorkspace && rule.decision === "ALLOW") {
+  if (context?.isOutsideWorkspace && rule.decision === "ALLOW") {
     return false;
   }
 
   // Authoritative Containment: If target is outside workspace, deny-outside-workspace ALWAYS matches
-  if (rule.id === "deny-outside-workspace" && context.isOutsideWorkspace) {
+  if (rule.id === "deny-outside-workspace" && context?.isOutsideWorkspace) {
     return true;
   }
 
   // Authoritative Rug-Pull Protection: ask-mutated-tools matches if tool schema was dynamically mutated
   if (rule.id === "ask-mutated-tools") {
-    return Boolean(context.isToolMutated);
+    return Boolean(context?.isToolMutated);
   }
 
   // 1. Action Kind Match

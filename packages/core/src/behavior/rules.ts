@@ -1,4 +1,5 @@
-import { BehavioralMatch, BehavioralRule, BehavioralContext } from "./types.js";
+import { BehavioralRule } from "./types.js";
+import { REPETITIVE_ACTION_LOOP_RULE } from "./repetition.js";
 
 function isSensitivePath(filePath: string): string | null {
   if (!filePath) return null;
@@ -281,6 +282,7 @@ export const DEFAULT_BEHAVIORAL_RULES: BehavioralRule[] = [
   MUTATION_TO_READ_RULE,
   TRAVERSAL_TO_EXEC_RULE,
   DENIAL_TO_ALTERNATIVE_RULE,
+  REPETITIVE_ACTION_LOOP_RULE,
 ];
 
 export { isSensitivePath };

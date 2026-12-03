@@ -6,13 +6,15 @@ import {
   AgentSession,
   ActionStartedEvent,
   ActionCompletedEvent,
-  ActionFailedEvent,
   ActionBlockedEvent,
-  ApprovalRequestedEvent,
-  ApprovalResolvedEvent,
-  PolicyEvaluatedEvent,
   ApprovalRequest,
 } from "@agent-monitor/core";
+import {
+  DEMO_SESSIONS,
+  DEMO_APPROVALS_MAP,
+  DEMO_EVENTS_MAP,
+  isDemoSessionId,
+} from "../demo/scenarios";
 
 export interface ActionItem {
   actionId: string;
@@ -67,20 +69,28 @@ export function useSessionStream(targetSessionId?: string | null) {
         const res = await fetch(`${serverBase}/sessions?limit=50`);
         if (res.ok) {
           const data = await res.json();
-          setAllSessions(data.sessions || []);
+          const loaded: AgentSession[] = data.sessions || [];
+          if (loaded.length > 0) {
+            setAllSessions(loaded);
+          } else {
+            setAllSessions(DEMO_SESSIONS);
+          }
+        } else {
+          setAllSessions(DEMO_SESSIONS);
         }
       } catch {
-        // Server offline
+        // Server offline -> seamlessly fall back to DEMO_SESSIONS
+        setAllSessions(DEMO_SESSIONS);
       }
     }
     loadSessions();
-    const timer = setInterval(loadSessions, 2000);
+    const timer = setInterval(loadSessions, 3000);
     return () => clearInterval(timer);
   }, [serverBase]);
 
   // 2. Active Session Resolution
   const activeSessionId =
-    targetSessionId || (allSessions.length > 0 ? allSessions[0].id : null);
+    targetSessionId || (allSessions.length > 0 ? allSessions[0].id : DEMO_SESSIONS[0].id);
 
   useEffect(() => {
     if (!activeSessionId) return;
@@ -88,7 +98,25 @@ export function useSessionStream(targetSessionId?: string | null) {
     let isMounted = true;
     lastSeqRef.current = 0;
 
-    // A. Initial Load from SQLite
+    // A. Demo Session Immediate Loading
+    if (isDemoSessionId(activeSessionId)) {
+      const demoSession =
+        DEMO_SESSIONS.find((s) => s.id === activeSessionId) || DEMO_SESSIONS[0];
+      setSession(demoSession);
+      const evList = DEMO_EVENTS_MAP[activeSessionId] || [];
+      setEvents(evList);
+      reconstructActions(evList);
+      const appList = DEMO_APPROVALS_MAP[activeSessionId] || [];
+      setApprovals(appList);
+      setPendingApproval(appList.find((a) => a.status === "pending") || null);
+      setIsConnected(true);
+      setError(null);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    // B. Initial Load from SQLite
     async function fetchSessionData() {
       try {
         const [resSession, resEvents, resApprovals] = await Promise.all([
@@ -282,6 +310,19 @@ export function useSessionStream(targetSessionId?: string | null) {
           appReq,
         ]);
         setPendingApproval(appReq);
+
+        // Out-of-band Web Notification when tab is backgrounded
+        if (typeof window !== "undefined" && "Notification" in window) {
+          if (Notification.permission === "granted") {
+            try {
+              new Notification("Agent Monitor — Approval Required", {
+                body: `${event.actionKind}: ${event.reason || "Action pending operator review"}`,
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
       } else if (event.type === "approval.resolved") {
         setApprovals((prev) =>
           prev.map((a) =>
@@ -317,6 +358,56 @@ export function useSessionStream(targetSessionId?: string | null) {
 
   const approve = useCallback(
     async (approvalId: string) => {
+      if (isDemoSessionId(activeSessionId)) {
+        setPendingApproval(null);
+        setApprovals((prev) =>
+          prev.map((a) =>
+            a.id === approvalId ? { ...a, status: "approved" as const } : a,
+          ),
+        );
+        const demoApproval = DEMO_APPROVALS_MAP[activeSessionId!]?.find(
+          (a) => a.id === approvalId,
+        );
+        if (!demoApproval) return;
+        const compEvent: ActionCompletedEvent = {
+          id: `ev_synth_comp_${Date.now()}`,
+          sequence: 13,
+          sessionId: activeSessionId!,
+          timestamp: Date.now(),
+          type: "action.completed",
+          agentId: session?.agentId || "claude-code-agent",
+          actionId: demoApproval.actionId,
+          kind: demoApproval.actionKind,
+          category: demoApproval.category,
+          params: demoApproval.params,
+          risk: demoApproval.risk,
+          durationMs: 1420,
+          result: {
+            exitCode: 0,
+            output:
+              "To github.com:org/payment-service.git\n * [new branch] release/v2.4 -> release/v2.4",
+          },
+          hash: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
+          prevHash:
+            "7f2a91f5c4e5b3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8",
+        };
+        setEvents((prev) => [...prev, compEvent]);
+        setActions((prev) =>
+          prev.map((a) =>
+            a.actionId === demoApproval.actionId || a.approvalId === approvalId
+              ? {
+                  ...a,
+                  status: "completed" as const,
+                  completedAt: Date.now(),
+                  durationMs: 1420,
+                  result: compEvent.result,
+                }
+              : a,
+          ),
+        );
+        return;
+      }
+
       try {
         const res = await fetch(
           `${serverBase}/approvals/${approvalId}/approve`,
@@ -337,11 +428,59 @@ export function useSessionStream(targetSessionId?: string | null) {
         console.error("Failed to approve request:", err);
       }
     },
-    [serverBase],
+    [serverBase, activeSessionId, session],
   );
 
   const deny = useCallback(
     async (approvalId: string) => {
+      if (isDemoSessionId(activeSessionId)) {
+        setPendingApproval(null);
+        setApprovals((prev) =>
+          prev.map((a) =>
+            a.id === approvalId ? { ...a, status: "denied" as const } : a,
+          ),
+        );
+        const demoApproval = DEMO_APPROVALS_MAP[activeSessionId!]?.find(
+          (a) => a.id === approvalId,
+        );
+        if (!demoApproval) return;
+        const blockEvent: ActionBlockedEvent = {
+          id: `ev_synth_block_${Date.now()}`,
+          sequence: 13,
+          sessionId: activeSessionId!,
+          timestamp: Date.now(),
+          type: "action.blocked",
+          agentId: session?.agentId || "claude-code-agent",
+          actionId: demoApproval.actionId,
+          kind: demoApproval.actionKind,
+          category: demoApproval.category,
+          params: demoApproval.params,
+          risk: demoApproval.risk,
+          policy: {
+            decision: "ASK",
+            matchedPolicies: demoApproval.matchedPolicies,
+            reason: demoApproval.reason,
+          },
+          reason: "Denied by operator in web control plane.",
+          hash: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3",
+          prevHash:
+            "7f2a91f5c4e5b3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8",
+        };
+        setEvents((prev) => [...prev, blockEvent]);
+        setActions((prev) =>
+          prev.map((a) =>
+            a.actionId === demoApproval.actionId || a.approvalId === approvalId
+              ? {
+                  ...a,
+                  status: "blocked" as const,
+                  reason: "Denied by operator in web control plane.",
+                }
+              : a,
+          ),
+        );
+        return;
+      }
+
       try {
         const res = await fetch(`${serverBase}/approvals/${approvalId}/deny`, {
           method: "POST",
@@ -359,7 +498,7 @@ export function useSessionStream(targetSessionId?: string | null) {
         console.error("Failed to deny request:", err);
       }
     },
-    [serverBase],
+    [serverBase, activeSessionId, session],
   );
 
   const killSession = useCallback(
@@ -367,6 +506,10 @@ export function useSessionStream(targetSessionId?: string | null) {
       reason: string = "Operator activated kill switch via web dashboard",
     ) => {
       if (!session) return;
+      if (isDemoSessionId(activeSessionId)) {
+        setSession((prev) => (prev ? { ...prev, status: "killed" } : null));
+        return;
+      }
       try {
         const res = await fetch(`${serverBase}/sessions/${session.id}/kill`, {
           method: "POST",
@@ -380,11 +523,15 @@ export function useSessionStream(targetSessionId?: string | null) {
         console.error("Failed to trigger kill switch:", err);
       }
     },
-    [session, serverBase],
+    [session, serverBase, activeSessionId],
   );
 
   const resumeSession = useCallback(async () => {
     if (!session) return;
+    if (isDemoSessionId(activeSessionId)) {
+      setSession((prev) => (prev ? { ...prev, status: "running" } : null));
+      return;
+    }
     try {
       const res = await fetch(`${serverBase}/sessions/${session.id}/resume`, {
         method: "POST",
@@ -397,7 +544,7 @@ export function useSessionStream(targetSessionId?: string | null) {
     } catch (err) {
       console.error("Failed to resume session:", err);
     }
-  }, [session, serverBase]);
+  }, [session, serverBase, activeSessionId]);
 
   function reconstructActions(evList: AgentEvent[]) {
     let list: ActionItem[] = [];
@@ -522,5 +669,6 @@ export function useSessionStream(targetSessionId?: string | null) {
     allSessions,
     killSession,
     resumeSession,
+    isDemoMode: Boolean(isDemoSessionId(activeSessionId)),
   };
 }

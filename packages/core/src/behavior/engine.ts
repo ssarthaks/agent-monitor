@@ -3,11 +3,9 @@ import {
   BehavioralContext,
   BehavioralMatch,
   BehavioralRule,
-  SensitiveAccessRecord,
-  WorkspaceWriteRecord,
-  ProcessExecRecord,
 } from "./types.js";
 import { DEFAULT_BEHAVIORAL_RULES, isSensitivePath } from "./rules.js";
+import { computeActionSignature } from "./repetition.js";
 
 const MAX_BEHAVIORAL_RECORDS = 200;
 
@@ -35,6 +33,7 @@ export class BehavioralEngine {
         executedCommands: [],
         blockedActions: [],
         mutatedTools: [],
+        recentActions: [],
         priorMatches: [],
       };
       this.contexts.set(sessionId, ctx);
@@ -114,6 +113,16 @@ export class BehavioralEngine {
       });
       trimArray(context.executedCommands, MAX_BEHAVIORAL_RECORDS);
     }
+
+    // 4. Record action signature for repetitive doom-loop protection
+    const signature = computeActionSignature(action);
+    context.recentActions.push({
+      actionId: action.actionId,
+      kind: String(action.kind),
+      signature,
+      timestamp: Date.now(),
+    });
+    trimArray(context.recentActions, MAX_BEHAVIORAL_RECORDS);
   }
 
   recordBlockedAction(

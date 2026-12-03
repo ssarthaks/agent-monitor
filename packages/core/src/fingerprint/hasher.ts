@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import {
   ExternalToolDefinition,
-  ToolComparisonStatus,
   ToolFingerprintComparison,
 } from "./types.js";
 import { canonicalizeJson } from "../audit/hash.js";

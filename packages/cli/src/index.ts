@@ -20,6 +20,9 @@ import {
   runPolicyDiffCommand,
   runPolicyHistoryCommand,
   runPolicyValidateCommand,
+  runPolicyPresetListCommand,
+  runPolicyPresetShowCommand,
+  runPolicyPresetUseCommand,
 } from "./commands/policy-v4.js";
 import {
   runIncidentsListCommand,
@@ -39,6 +42,8 @@ import {
 } from "./commands/audit.js";
 import { runEventsCommand } from "./commands/events.js";
 import { runHealthCommand } from "./commands/health.js";
+import { runSetupCommand } from "./commands/setup.js";
+import { runRollbackCommand } from "./commands/rollback.js";
 
 const program = new Command();
 
@@ -74,12 +79,32 @@ program
     "Custom external dashboard web port (defaults to server port)",
     (val) => parseInt(val, 10),
   )
-  .option("--model <model>", "DeepSeek model name", "deepseek-chat")
+  .option(
+    "--provider <provider>",
+    "LLM Provider (openai, anthropic, gemini, deepseek, ollama, openrouter)",
+  )
+  .option("--model <model>", "Target LLM model name")
+  .option("--base-url <url>", "Custom OpenAI-compatible API base URL")
+  .option("--api-key <key>", "API key for the selected provider")
+  .option(
+    "--max-tokens <tokens>",
+    "Maximum cumulative token ceiling for the session (FinOps limit)",
+    (val) => parseInt(val, 10),
+  )
+  .option(
+    "--max-cost <dollars>",
+    "Maximum cumulative USD cost limit for the session (FinOps limit)",
+    (val) => parseFloat(val),
+  )
   .option("--db <path>", "Custom SQLite database file path")
   .option("-c, --config <path>", "Path to agent-monitor.config.json")
   .option(
     "--keep-alive",
     "Keep the monitor server running after the agent task finishes",
+  )
+  .option(
+    "--headless",
+    "Run in non-interactive CI/CD mode (fail-closed on approval gates)",
   )
   .action(async (options) => {
     try {
@@ -88,10 +113,16 @@ program
         workspace: options.workspace,
         port: options.port,
         webPort: options.webPort,
+        provider: options.provider,
         model: options.model,
+        baseUrl: options.baseUrl,
+        apiKey: options.apiKey,
+        maxTokens: options.maxTokens,
+        maxCost: options.maxCost,
         db: options.db,
         config: options.config,
         keepAlive: options.keepAlive,
+        headless: options.headless,
       });
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
@@ -271,6 +302,51 @@ policyCmd
     }
   });
 
+const presetCmd = policyCmd
+  .command("preset")
+  .description("List, inspect, and apply curated security policy presets");
+
+presetCmd
+  .command("list")
+  .description("List all available curated policy presets")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (options) => {
+    try {
+      await runPolicyPresetListCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+presetCmd
+  .command("show <presetName>")
+  .description("Show the detailed rules and configuration of a preset")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (presetName, options) => {
+    try {
+      await runPolicyPresetShowCommand(presetName, options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+presetCmd
+  .command("use <presetName>")
+  .description("Apply a curated policy preset to agent-monitor.config.json")
+  .option("-w, --workspace <path>", "Workspace root path", process.cwd())
+  .option("-f, --force", "Overwrite existing configuration without confirmation")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (presetName, options) => {
+    try {
+      await runPolicyPresetUseCommand(presetName, options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
 // Direct alias: `agent-monitor check ...`
 program
   .command("check")
@@ -289,7 +365,35 @@ program
     }
   });
 
-// 4. Configuration Commands (`agent-monitor config init` / `validate`)
+// 4. One-Command Setup for AI Coding Agents (`agent-monitor setup`)
+program
+  .command("setup")
+  .description(
+    "Auto-configure and wrap MCP servers for Claude Desktop, Cursor, Windsurf, or Roo Code",
+  )
+  .option("--claude", "Target Claude Desktop configuration")
+  .option("--cursor", "Target Cursor IDE configuration")
+  .option("--windsurf", "Target Windsurf IDE configuration")
+  .option("--roo", "Target Roo Code configuration")
+  .option("--auto", "Auto-detect and wrap all installed MCP clients")
+  .option("--dry-run", "Preview changes without modifying configuration files")
+  .option(
+    "--validate",
+    "Boot each MCP server and verify it answers the JSON-RPC initialize handshake",
+  )
+  .option("--restore", "Restore original raw MCP configurations from backup")
+  .option("-w, --workspace <path>", "Workspace directory", process.cwd())
+  .option("--json", "Output pure machine-readable JSON")
+  .action(async (options) => {
+    try {
+      await runSetupCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+// 5. Configuration Commands (`agent-monitor config init` / `validate`)
 const configCmd = program
   .command("config")
   .description("Manage and bootstrap Agent Monitor configuration files");
@@ -731,16 +835,25 @@ auditCmd
 auditCmd
   .command("export")
   .description(
-    "Export deterministic, canonical cryptographically-chained event ledger",
+    "Export deterministic, canonical cryptographically-chained event ledger or SARIF report",
   )
   .option("-s, --session <id>", "Filter export by session ID")
   .option("-o, --output <path>", "Write exported ledger to a file path")
+  .option("--out <path>", "Alias for --output")
+  .option(
+    "-f, --format <format>",
+    "Export format (ledger, sarif, json)",
+    "ledger",
+  )
   .option("-w, --workspace <path>", "Workspace directory", process.cwd())
   .option("--db <path>", "Custom SQLite database file path")
   .option("--json", "Output pure machine-readable JSON format")
   .action(async (options) => {
     try {
-      await runAuditExportCommand(options);
+      await runAuditExportCommand({
+        ...options,
+        output: options.output ?? options.out,
+      });
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
       process.exit(1);
@@ -768,6 +881,31 @@ program
   .action(async (options) => {
     try {
       await runEventsCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+// 14. Git Time Machine Workspace Rollback (`agent-monitor rollback`)
+program
+  .command("rollback [sessionId]")
+  .description(
+    "Roll back working directory to the pre-session git snapshot (Git Time Machine)",
+  )
+  .option("-w, --workspace <path>", "Workspace directory path", process.cwd())
+  .option(
+    "--dry-run",
+    "Preview files that will be restored or removed without changing disk state",
+  )
+  .option(
+    "-f, --force",
+    "Skip confirmation prompt and clean newly created untracked agent files",
+  )
+  .option("--list", "List all available session snapshots")
+  .action(async (sessionId, options) => {
+    try {
+      await runRollbackCommand(sessionId, options);
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
       process.exit(1);

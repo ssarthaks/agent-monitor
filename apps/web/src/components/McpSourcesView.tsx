@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Server, ShieldCheck, ShieldBan, RefreshCw, AlertTriangle, Cpu } from "lucide-react";
+import { Server, ShieldCheck, ShieldBan, RefreshCw } from "lucide-react";
 
 export function McpSourcesView() {
   const [sources, setSources] = useState<any[]>([]);

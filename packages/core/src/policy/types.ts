@@ -23,6 +23,15 @@ export interface PolicyRule {
   enabled?: boolean; // Default: true. If false, rule is bypassed in evaluation
 }
 
+export interface PolicyPreset {
+  id: string;
+  name: string;
+  description: string;
+  defaultDecision: PolicyDecision;
+  timeoutMs: number;
+  rules: PolicyRule[];
+}
+
 export interface PolicyVersion {
   id: string;
   versionNumber: number;
