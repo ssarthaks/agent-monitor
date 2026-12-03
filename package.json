@@ -1,6 +1,6 @@
 {
   "name": "agent-monitor-monorepo",
-  "version": "4.1.1",
+  "version": "4.2.0",
   "private": true,
   "description": "Agent Monitor - Local-First Activity Monitor & Deterministic Policy Gate for AI Agents",
   "workspaces": [
