@@ -1,12 +1,63 @@
+<p align="center">
+  <a href="https://agent-monitor.sarthaksharma.com.np/">
+    <img src="landing/og-image.png" alt="Agent Monitor — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 243/243 Tests, under 1ms overhead, SQLite WAL." width="100%" />
+  </a>
+</p>
+
 # Agent Monitor
 
-> **Production Control Plane, Deterministic Policy Gate, and Security Operations for Autonomous AI Coding Agents.**
+> **Local-first security runtime and MCP security proxy for autonomous AI coding agents.** Treat every agent action as an untrusted syscall.
 
-[![Version](https://img.shields.io/badge/version-4.1.0-blue.svg)](https://github.com/agentsentry/agentsentry)
+[![npm](https://img.shields.io/npm/v/@agent-monitor/cli.svg?label=npm)](https://www.npmjs.com/package/@agent-monitor/cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Local-First](https://img.shields.io/badge/architecture-local--first-success.svg)](docs/architecture.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue.svg)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-186%20passed-brightgreen.svg)](docs/adversarial-testing.md)
+[![Tests](https://img.shields.io/badge/tests-243%20passed-brightgreen.svg)](docs/adversarial-testing.md)
+[![OWASP Agentic Top 10](https://img.shields.io/badge/OWASP%20Agentic%20Top%2010-mapped-orange.svg)](#owasp-top-10-for-agentic-applications-2026)
+
+[Website](https://agent-monitor.sarthaksharma.com.np/) · [Docs](docs/getting-started.md) · [Security policy](SECURITY.md)
+
+## Quickstart
+
+```bash
+npx @agent-monitor/cli setup --auto                # wrap every MCP server in Claude Desktop, Cursor, Windsurf, Roo Code
+npx @agent-monitor/cli policy preset use dev       # apply a policy preset (dev | strict | soc2)
+npx @agent-monitor/cli server                      # live dashboard at http://localhost:4040
+```
+
+Prefer to edit config by hand? Prefix any stdio MCP server with `npx -y @agent-monitor/cli mcp proxy --` in `claude_desktop_config.json` or `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
+    }
+  }
+}
+```
+
+---
+
+## OWASP Top 10 for Agentic Applications (2026)
+
+How Agent Monitor's runtime stages map to the [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/). This is our own mapping, not an OWASP certification.
+
+| Risk | Agent Monitor control | Coverage |
+| :--- | :--- | :--- |
+| **ASI01** Agent Goal Hijack | Stage 07 Risk Engine + Stage 08 Policy AST (`DENY > ASK > ALLOW`) resolve every action outside the model's context | ✅ Covered |
+| **ASI02** Tool Misuse & Exploitation | Stage 07 Risk Engine + Stage 08 Policy AST deny or gate destructive and out-of-policy calls | ✅ Covered |
+| **ASI03** Identity & Privilege Abuse | Stage 05 Canonicalization strips `sudo`/`doas`/`env`/`sh -c` wrappers; Stage 12 Deep Secret Redaction | ✅ Covered |
+| **ASI04** Agentic Supply Chain (MCP rug-pulls) | Stage 03 Sticky Source Quarantine + SHA-256 tool-schema fingerprinting (`ask-mutated-tools`) | ✅ Covered |
+| **ASI05** Unexpected Code Execution (RCE) | Stage 06 RFC 8089 Path Containment + Stage 10 TOCTOU Recheck + Stage 11 Bounded Execution | ✅ Covered |
+| **ASI06** Memory & Context Poisoning | Memory is not inspected; resulting actions are still evaluated at Stages 07–08 | ⬜ Out of scope |
+| **ASI07** Insecure Inter-Agent Communication | Agent-to-agent messages are not proxied; each agent's tool calls are governed | ⬜ Out of scope |
+| **ASI08** Cascading Failures | Stage 02 Atomic SQLite Kill Switch + Stage 04 Sliding-Window Rate Limiter + loop breaker | ✅ Covered |
+| **ASI09** Human-Agent Trust Exploitation | Stage 09 approvals show the real action and risk; Stage 10 binds approval to a context hash | 🟨 Partial |
+| **ASI10** Rogue Agents | Stage 02 Kill Switch + Stage 04 Rate Limiter + Stage 13 tamper-evident audit log | ✅ Covered |
+
+Found a bypass? Please report it privately — see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -79,7 +130,18 @@
 
 ---
 
-## Key Capabilities (V4.1.0 HARDENING RELEASE)
+## Key Capabilities
+
+### New in v4.2
+
+- ⚡ **One-Command Setup:** `agent-monitor setup --auto` wraps every stdio MCP server in Claude Desktop, Cursor, Windsurf and Roo Code (`--dry-run`, `--validate`, `--restore`).
+- 🎛️ **Policy Presets:** `policy preset use dev | strict | soc2`.
+- ⏪ **Git Rollback:** pre-session git snapshots with `agent-monitor rollback`.
+- 🧾 **SARIF 2.1.0 Export:** `audit export --format sarif --out <file>` for code-scanning pipelines.
+- 🤖 **Headless CI Mode & FinOps Ceilings:** `run --headless` fails closed on approval gates; `--max-tokens` / `--max-cost` cap a session.
+- 🔔 **Approval Notifications:** desktop, browser and Slack/Discord webhook alerts.
+
+### Core
 
 - 🛡️ **Deterministic Policy Engine:** Zero LLM heuristics. Strictly synchronous, rule-based policy evaluation with additive specificity scoring.
 - 🚦 **Three-Tier Policy Decisions:**
@@ -115,8 +177,8 @@
 Clone the repository:
 
 ```bash
-git clone https://github.com/agentsentry/agentsentry.git
-cd agentsentry
+git clone https://github.com/ssarthaks/agent-monitor.git
+cd agent-monitor
 npm install
 ```
 
@@ -264,14 +326,14 @@ agent-monitor/
 └── docs/          # Comprehensive technical documentation & runbooks
 ```
 
-| Package | Version | Description |
-| :--- | :--- | :--- |
-| [`@agent-monitor/core`](packages/core/README.md) | `4.1.0` | Pure domain types, action models, risk analyzer, versioned policy engine, behavioral sequences, audit hash chaining, secret redactor. |
-| [`@agent-monitor/server`](packages/server/README.md) | `4.1.0` | Local SQLite WAL persistence, database migrations (001-007), authoritative kill switch, sticky MCP quarantine, incident triage. |
-| [`@agent-monitor/agent`](packages/agent/README.md) | `4.1.0` | Security guardrails, safe tools, `ActionInterceptor`, approval manager, path containment, and reference DeepSeek coding agent. |
-| [`@agent-monitor/gateway`](packages/gateway/README.md) | `4.1.0` | Universal Agent Control Boundary, transparent MCP proxy, rate limiting, execution timeouts, output secret inspection. |
-| [`@agent-monitor/cli`](packages/cli/README.md) | `4.1.0` | Unified CLI binary (`run`, `server`, `policy`, `incidents`, `mcp`, `audit`, `health`, `events`, `kill`, `resume`, `tools`). |
-| [`@agent-monitor/web`](apps/web/README.md) | `4.1.0` | Next.js DevTools dashboard for activity streams, diffs, security incidents, MCP quarantine matrix, and policy version management. |
+| Package | Description |
+| :--- | :--- |
+| [`@agent-monitor/core`](packages/core/README.md) | Pure domain types, action models, risk analyzer, versioned policy engine, behavioral sequences, audit hash chaining, secret redactor. |
+| [`@agent-monitor/server`](packages/server/README.md) | Local SQLite WAL persistence, database migrations (001-007), authoritative kill switch, sticky MCP quarantine, incident triage. |
+| [`@agent-monitor/agent`](packages/agent/README.md) | Security guardrails, safe tools, `ActionInterceptor`, approval manager, path containment, and reference DeepSeek coding agent. |
+| [`@agent-monitor/gateway`](packages/gateway/README.md) | Universal Agent Control Boundary, transparent MCP proxy, rate limiting, execution timeouts, output secret inspection. |
+| [`@agent-monitor/cli`](packages/cli/README.md) | Unified CLI binary (`run`, `server`, `policy`, `incidents`, `mcp`, `audit`, `health`, `events`, `kill`, `resume`, `tools`). |
+| [`@agent-monitor/web`](apps/web/README.md) | Next.js DevTools dashboard for activity streams, diffs, security incidents, MCP quarantine matrix, and policy version management. |
 
 ---
 
@@ -296,7 +358,7 @@ agent-monitor/
 
 ## Testing & Quality
 
-Agent Monitor maintains **34 test suites** containing **202 tests** passing at 100% with zero regressions:
+Agent Monitor maintains **43 test files** containing **243 tests**, all passing:
 
 ```bash
 npm test
@@ -306,6 +368,12 @@ npm test
 - **Cryptographic Hash Chaining**: ~25,000 events/sec (exceeds 5,000 target)
 - **Deterministic Policy Evaluation**: ~120,000 evaluations/sec (exceeds 20,000 target)
 - **Workspace Path Normalization**: ~200,000 checks/sec (exceeds 40,000 target)
+
+---
+
+## Security
+
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open public issues for security bugs.
 
 ---
 
