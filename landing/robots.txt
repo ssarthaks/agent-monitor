@@ -1,5 +1,19 @@
+# Search engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# AI search / assistant crawlers
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+# Everyone else
 User-agent: *
 Allow: /
 
 Sitemap: https://agent-monitor.sarthaksharma.com.np/sitemap.xml
-

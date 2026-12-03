@@ -14,6 +14,20 @@ A modern, responsive, high-performance landing page showcasing **Agent Monitor**
 
 ---
 
+## SEO & Discovery Assets
+
+| File | Purpose |
+| :--- | :--- |
+| `og-image.png` | 1200×630 Open Graph / Twitter card. Rendered from `scripts/og/og-image.html` — re-run `scripts/og/render-og.sh` after changing it. |
+| `logo.png`, `logo-with-text.png` | Brand mark (header) and wordmark (footer), derived from the originals at the repo root. |
+| `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` | Favicons generated from `logo.png`. |
+| `llms.txt`, `llms-full.txt` | Summaries for LLM crawlers and AI coding assistants ([llmstxt.org](https://llmstxt.org)). |
+| `robots.txt`, `sitemap.xml` | Crawler rules (Googlebot, Bingbot, OAI-SearchBot, ClaudeBot) and the sitemap. |
+
+The `<head>` of `index.html` carries the canonical URL, Open Graph / Twitter tags and `SoftwareApplication` JSON-LD. When the version or test count changes, update them together with `og-image.png` and `llms*.txt`.
+
+---
+
 ## How to View Locally
 
 ### On macOS
