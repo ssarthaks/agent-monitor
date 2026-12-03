@@ -202,10 +202,10 @@
         class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-terracotta-border bg-terracotta-light text-terracotta text-xs font-semibold mb-6"
       >
         <span class="w-1.5 h-1.5 rounded-full bg-terracotta"></span>
-        <span>Agent Monitor v4.1.1</span>
+        <span>Agent Monitor v4.2.0</span>
         <span class="text-terracotta-border">•</span>
         <span class="text-ink-muted"
-          >Production Hardening & Auto Git Exclusion</span
+          >1-Command Setup & Curated Policy Presets</span
         >
       </div>
 
@@ -1440,19 +1440,25 @@
 
       // Tab switcher snippets
       const tabSnippets = {
-        cli: `# 1. Bootstrap security configuration in any project
-npx @agent-monitor/cli config init
+        cli: `# 1. Auto-configure and protect all installed MCP clients (Claude, Cursor, Windsurf)
+npx @agent-monitor/cli setup --auto
 
-# 2. Test command policies in dry-run mode
+# 2. Apply a curated security policy preset (dev | strict | soc2)
+npx @agent-monitor/cli policy preset use dev
+
+# 3. Test command policies in dry-run mode
 npx @agent-monitor/cli check --command "git push origin main"
 
-# 3. Supervise an autonomous coding task with interactive approval
+# 4. Supervise an autonomous coding task with interactive approval
 npx @agent-monitor/cli run --task "Audit dependencies and update packages"
 
-# 4. Start the live Web Operations Dashboard
-npx @agent-monitor/cli server --port 4310`,
+# 5. Start the live Web Operations Dashboard
+npx @agent-monitor/cli server --port 4040`,
 
-        cursor: `// In Claude Desktop (claude_desktop_config.json) or Cursor MCP Settings:
+        cursor: `# Auto-Setup: 1-Command to wrap all Claude Desktop, Cursor, or Windsurf servers:
+npx @agent-monitor/cli setup --auto
+
+# Or manual entry in claude_desktop_config.json / Cursor mcp.json:
 {
   "mcpServers": {
     "secure-filesystem": {
@@ -1461,8 +1467,12 @@ npx @agent-monitor/cli server --port 4310`,
         "-y",
         "@agent-monitor/cli",
         "mcp",
-        "--command",
-        "npx -y @modelcontextprotocol/server-filesystem /path/to/project"
+        "proxy",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/path/to/project"
       ]
     }
   }

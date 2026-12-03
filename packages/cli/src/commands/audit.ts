@@ -2,7 +2,11 @@ import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import { createDatabase, SessionRepository } from "@agent-monitor/server";
-import { verifyEventChain } from "@agent-monitor/core";
+import {
+  verifyEventChain,
+  generateSarifReport,
+  AgentEvent,
+} from "@agent-monitor/core";
 
 export interface AuditCliOptions {
   workspace?: string;
@@ -13,7 +17,6 @@ export interface AuditCliOptions {
 
 function getRepo(options: AuditCliOptions): {
   repo: SessionRepository;
-  db: any;
   close: () => void;
 } {
   const workspaceRoot = path.resolve(options.workspace || process.cwd());
@@ -28,13 +31,21 @@ function getRepo(options: AuditCliOptions): {
 
   const db = createDatabase(dbPath);
   const repo = new SessionRepository(db);
-  return { repo, db, close: () => db.close() };
+  return { repo, close: () => db.close() };
+}
+
+function collectEvents(
+  repo: SessionRepository,
+  sessionId?: string,
+): AgentEvent[] {
+  if (sessionId) return repo.getEvents(sessionId);
+  return repo.listSessions(50).flatMap((s) => repo.getEvents(s.id));
 }
 
 export async function runAuditVerifyCommand(
   options: AuditCliOptions = {},
 ): Promise<void> {
-  const { repo, db, close } = getRepo(options);
+  const { repo, close } = getRepo(options);
   try {
     let sessionIds: string[] = [];
     if (options.session) {
@@ -117,6 +128,7 @@ export async function runAuditVerifyCommand(
 
 export interface AuditExportOptions extends AuditCliOptions {
   output?: string;
+  format?: "ledger" | "sarif" | "json";
 }
 
 export async function runAuditExportCommand(
@@ -124,20 +136,35 @@ export async function runAuditExportCommand(
 ): Promise<void> {
   const { repo, close } = getRepo(options);
   try {
-    const ledger = repo.exportLedger(options.session);
+    const format = options.format || (options.json ? "json" : "ledger");
+
+    let outputContent = "";
+
+    if (format === "sarif") {
+      const events = collectEvents(repo, options.session);
+      const session = options.session ? repo.getSession(options.session) : null;
+      const sarifReport = generateSarifReport(events, session);
+      outputContent = JSON.stringify(sarifReport, null, 2);
+    } else if (format === "json") {
+      const events = collectEvents(repo, options.session);
+      outputContent = JSON.stringify({ events }, null, 2);
+    } else {
+      // canonical text ledger
+      outputContent = repo.exportLedger(options.session);
+    }
 
     if (options.output) {
       const outPath = path.resolve(options.output);
-      fs.writeFileSync(outPath, ledger, "utf8");
+      fs.writeFileSync(outPath, outputContent, "utf8");
       if (!options.json) {
         console.log(
-          pc.green(`✓ Exported canonical audit ledger to: ${outPath}`),
+          pc.green(`✓ Exported ${format.toUpperCase()} audit log to: ${outPath}`),
         );
       } else {
-        console.log(JSON.stringify({ exported: true, path: outPath }));
+        console.log(JSON.stringify({ exported: true, format, path: outPath }));
       }
     } else {
-      console.log(ledger);
+      console.log(outputContent);
     }
   } finally {
     close();

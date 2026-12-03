@@ -6,7 +6,6 @@ import { URL } from "node:url";
 import {
   AgentEvent,
   AgentSession,
-  ApprovalRequest,
   PolicyEngine,
   calculateSessionRisk,
   verifyEventChain,

@@ -48,6 +48,7 @@ function DashboardContent() {
     allSessions,
     killSession,
     resumeSession,
+    isDemoMode,
   } = useSessionStream(selectedSessionId);
 
   useEffect(() => {
@@ -88,7 +89,63 @@ function DashboardContent() {
         onSelectTab={setActiveTab}
       />
 
-      {error && (
+      {isDemoMode && (
+        <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span className="font-semibold">
+              Live Demo Playground (v4.2.1) — Real-Time Simulation Active
+            </span>
+            <span className="text-emerald-700 hidden md:inline">
+              • Test interactive approvals, kill switch, and tamper-evident audit logs directly in the browser
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-emerald-800 font-medium">Scenarios:</span>
+            <button
+              onClick={() => {
+                setSelectedSessionId("ses_demo_approval");
+                setSelectedAction(null);
+              }}
+              className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-all ${
+                selectedSessionId === "ses_demo_approval" || !selectedSessionId
+                  ? "bg-emerald-600 text-white border-emerald-700 font-bold"
+                  : "bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100"
+              }`}
+            >
+              Approval Gate
+            </button>
+            <button
+              onClick={() => {
+                setSelectedSessionId("ses_demo_injection");
+                setSelectedAction(null);
+              }}
+              className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-all ${
+                selectedSessionId === "ses_demo_injection"
+                  ? "bg-emerald-600 text-white border-emerald-700 font-bold"
+                  : "bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100"
+              }`}
+            >
+              Injection Block
+            </button>
+            <button
+              onClick={() => {
+                setSelectedSessionId("ses_demo_secrets");
+                setSelectedAction(null);
+              }}
+              className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-all ${
+                selectedSessionId === "ses_demo_secrets"
+                  ? "bg-emerald-600 text-white border-emerald-700 font-bold"
+                  : "bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100"
+              }`}
+            >
+              Secret Redaction
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isDemoMode && error && (
         <div className="mx-4 sm:mx-6 mt-3 p-3 rounded bg-rose-50 border border-rose-200 text-rose-900 text-xs flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold">
             ⚠️ Backend offline: {error} (Ensure monitor server is running)

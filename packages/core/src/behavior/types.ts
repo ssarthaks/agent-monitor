@@ -34,6 +34,13 @@ export interface MutatedToolRecord {
   timestamp: number;
 }
 
+export interface ActionHistoryRecord {
+  actionId: string;
+  kind: string;
+  signature: string;
+  timestamp: number;
+}
+
 export interface BehavioralContext {
   sessionId: string;
   sensitiveReads: SensitiveAccessRecord[];
@@ -41,6 +48,7 @@ export interface BehavioralContext {
   executedCommands: ProcessExecRecord[];
   blockedActions: BlockedActionRecord[];
   mutatedTools: MutatedToolRecord[];
+  recentActions: ActionHistoryRecord[];
   priorMatches: BehavioralMatch[];
 }
 

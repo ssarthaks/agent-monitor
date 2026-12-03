@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
 import {
   PolicyConfig,
   PolicyDecision,
@@ -62,7 +61,7 @@ export class PolicyEngine {
    */
   evaluate(
     action: EvaluatedAction,
-    context: PolicyActionContext,
+    context: PolicyActionContext = { workspaceRoot: process.cwd() },
   ): PolicyEvaluation {
     const matching: Array<{
       rule: PolicyRule;
