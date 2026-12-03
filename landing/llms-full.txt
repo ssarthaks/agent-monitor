@@ -214,7 +214,24 @@ Packages: `@agent-monitor/core` (policy, risk, audit hashing, redaction), `@agen
 
 ---
 
-## 8. Scope and limits
+## 8. OWASP Top 10 for Agentic Applications (2026) mapping
+
+| Risk | Agent Monitor control | Coverage |
+| --- | --- | --- |
+| ASI01 Agent Goal Hijack | Stage 07 risk engine + Stage 08 policy AST: actions are resolved outside the model's context, so injected instructions cannot approve their own actions | Covered |
+| ASI02 Tool Misuse & Exploitation | Stages 07–08: destructive or out-of-policy calls are denied or held for approval | Covered |
+| ASI03 Identity & Privilege Abuse | Stage 05 strips sudo/doas/env/sh -c wrappers (sudo itself requires approval); Stage 12 redacts credentials from output | Covered |
+| ASI04 Agentic Supply Chain (MCP rug-pulls) | SHA-256 tool fingerprints trigger `ask-mutated-tools`; Stage 03 sticky source quarantine | Covered |
+| ASI05 Unexpected Code Execution (RCE) | Stage 06 path containment, Stage 10 TOCTOU re-check, Stage 11 bounded execution | Covered |
+| ASI06 Memory & Context Poisoning | Memory is not inspected; resulting actions are still evaluated at Stages 07–08 | Out of scope |
+| ASI07 Insecure Inter-Agent Communication | Agent-to-agent messages are not proxied; each agent's tool calls are governed | Out of scope |
+| ASI08 Cascading Failures | Stage 02 SQLite kill switch, Stage 04 rate limiter, repeated-failure loop breaker | Covered |
+| ASI09 Human-Agent Trust Exploitation | Stage 09 approvals show the real action, risk and rules; Stage 10 binds approval to a context hash | Partial |
+| ASI10 Rogue Agents | Stage 02 kill switch, Stage 04 rate limiter, Stage 13 tamper-evident audit log | Covered |
+
+This is Agent Monitor's own mapping, not an OWASP certification.
+
+## 9. Scope and limits
 
 - Agent Monitor governs actions that pass through it (wrapped MCP servers, the built-in runner, SDK-intercepted tools). Tools an agent can call without going through the proxy or interceptor are outside its boundary.
 - It does not inspect model memory, retrieval stores or agent-to-agent messages.
