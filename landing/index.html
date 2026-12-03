@@ -4,18 +4,110 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>
-      Agent Monitor — Deterministic Runtime Control Plane for AI Agents
+      Agent Monitor — Local-First AI Agent Security Runtime &amp; MCP Proxy
     </title>
     <meta
       name="description"
-      content="Treat AI Agent Actions as Untrusted Syscalls. Universal 14-stage fail-closed runtime boundary, SQLite WAL persistence, transparent MCP proxy, and cryptographic audit chaining."
+      content="Open-source MCP security proxy and runtime guardrails for AI coding agents. Wrap Claude Desktop and Cursor MCP servers in a 14-stage fail-closed policy gate."
     />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1"
+    />
+    <meta name="theme-color" content="#D46A43" />
 
     <meta
       name="google-site-verification"
       content="0uGXosxL_QHRsrdQ7A5tkZywVgx2nDmrny7dx_fUSlM"
     />
+    <!-- Absolute canonical so Vercel preview URLs never compete with the main domain -->
     <link rel="canonical" href="https://agent-monitor.sarthaksharma.com.np/" />
+
+    <!-- Favicons (from logo.png) -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Agent Monitor" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://agent-monitor.sarthaksharma.com.np/" />
+    <meta
+      property="og:title"
+      content="Agent Monitor — Local-First AI Agent Security Runtime & MCP Proxy"
+    />
+    <meta
+      property="og:description"
+      content="Treat AI agent actions as untrusted syscalls. A 14-stage fail-closed control boundary and MCP security proxy for Claude Desktop, Cursor and autonomous coding agents."
+    />
+    <meta
+      property="og:image"
+      content="https://agent-monitor.sarthaksharma.com.np/og-image.png"
+    />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Agent Monitor v4.2.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 243/243 Tests, under 1ms overhead, SQLite WAL."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Agent Monitor — Local-First AI Agent Security Runtime & MCP Proxy"
+    />
+    <meta
+      name="twitter:description"
+      content="Treat AI agent actions as untrusted syscalls. A 14-stage fail-closed control boundary and MCP security proxy for Claude Desktop, Cursor and autonomous coding agents."
+    />
+    <meta
+      name="twitter:image"
+      content="https://agent-monitor.sarthaksharma.com.np/og-image.png"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Agent Monitor v4.2.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 243/243 Tests, under 1ms overhead, SQLite WAL."
+    />
+
+    <!-- Structured data: SoftwareApplication -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Agent Monitor",
+        "alternateName": "@agent-monitor/cli",
+        "description": "Local-first security runtime and MCP security proxy for autonomous AI coding agents. Intercepts shell, filesystem and MCP tool calls, enforces a deterministic DENY > ASK > ALLOW policy, redacts secrets and records a SHA-256 hash-chained audit log in SQLite.",
+        "url": "https://agent-monitor.sarthaksharma.com.np/",
+        "image": "https://agent-monitor.sarthaksharma.com.np/og-image.png",
+        "applicationCategory": "SecurityApplication",
+        "applicationSubCategory": "AI agent runtime guardrails & MCP security proxy",
+        "operatingSystem": "macOS, Linux, Windows",
+        "softwareVersion": "4.2.0",
+        "softwareRequirements": "Node.js 20 or later",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "downloadUrl": "https://www.npmjs.com/package/@agent-monitor/cli",
+        "installUrl": "https://www.npmjs.com/package/@agent-monitor/cli",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Sarthak Sharma",
+          "url": "https://github.com/ssarthaks"
+        },
+        "sameAs": [
+          "https://github.com/ssarthaks/agent-monitor",
+          "https://www.npmjs.com/package/@agent-monitor/cli"
+        ]
+      }
+    </script>
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -118,11 +210,13 @@
       >
         <!-- Logo -->
         <a href="#" class="flex items-center gap-3">
-          <div
-            class="w-8 h-8 rounded-md bg-terracotta flex items-center justify-center text-white shadow-sm"
-          >
-            <i data-lucide="shield-check" class="w-4 h-4 stroke-[2.5]"></i>
-          </div>
+          <img
+            src="logo.png"
+            alt=""
+            width="32"
+            height="32"
+            class="w-8 h-8 shrink-0"
+          />
           <div class="flex items-center gap-2">
             <span
               class="font-bold text-ink tracking-tight text-sm sm:text-base font-sans"
@@ -130,7 +224,7 @@
             >
             <span
               class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-terracotta-light text-terracotta border border-terracotta-border"
-              >v4.1.1</span
+              >v4.2.0</span
             >
           </div>
         </a>
@@ -289,7 +383,7 @@
           <div
             class="text-2xl font-bold text-emerald-700 font-mono tracking-tight"
           >
-            206 / 206
+            243 / 243
           </div>
           <div class="text-xs text-ink-muted mt-1">
             Adversarial Tests Passing
@@ -1232,12 +1326,14 @@
     >
       <div class="flex flex-col sm:flex-row items-center justify-between gap-5">
         <div class="flex items-center gap-2.5">
-          <div
-            class="w-6 h-6 rounded bg-terracotta flex items-center justify-center text-white"
-          >
-            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          </div>
-          <span class="text-ink font-bold tracking-tight">AGENT MONITOR</span>
+          <img
+            src="logo-with-text.png"
+            alt="Agent Monitor"
+            width="96"
+            height="36"
+            class="h-9 w-auto"
+            loading="lazy"
+          />
           <span class="text-ink-faint">• Released under the MIT License</span>
         </div>
 
