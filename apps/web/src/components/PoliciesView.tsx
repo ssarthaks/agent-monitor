@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { PolicyVersion, PolicyRule } from "@agent-monitor/core";
-import { Shield, RotateCcw, Check, RefreshCw, ToggleLeft, ToggleRight } from "lucide-react";
+import { PolicyVersion } from "@agent-monitor/core";
+import { Shield, RotateCcw, RefreshCw, ToggleLeft, ToggleRight } from "lucide-react";
 
 export function PoliciesView() {
   const [versions, setVersions] = useState<PolicyVersion[]>([]);

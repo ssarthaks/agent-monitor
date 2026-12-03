@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { SecurityIncident, IncidentStatus, IncidentSeverity } from "@agent-monitor/core";
-import { ShieldAlert, AlertTriangle, CheckCircle2, Clock, Filter, RefreshCw } from "lucide-react";
+import { SecurityIncident, IncidentStatus } from "@agent-monitor/core";
+import { ShieldAlert, RefreshCw } from "lucide-react";
 
 interface IncidentsViewProps {
   sessionId?: string | null;

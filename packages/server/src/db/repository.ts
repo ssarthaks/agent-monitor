@@ -21,7 +21,6 @@ import {
   McpTrustState,
   computeEventHash,
   computeSourceFingerprint,
-  computeToolSchemaFingerprint,
   exportCanonicalLedger,
   redactSecretsDeep,
 } from "@agent-monitor/core";

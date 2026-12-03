@@ -6,8 +6,6 @@ import {
   ActionNormalizer,
   ActionSource,
   RiskAnalyzer,
-  PolicyEngine,
-  BehavioralEngine,
   computeToolFingerprint,
   ExternalToolDefinition,
   ActionStartedEvent,
@@ -21,12 +19,7 @@ import {
   computeActionContextHash,
 } from "@agent-monitor/core";
 
-import { SessionRepository } from "@agent-monitor/server";
-import {
-  ApprovalManager,
-  EventSink,
-  resolveSafeWorkspacePath,
-} from "@agent-monitor/agent";
+import { resolveSafeWorkspacePath } from "@agent-monitor/agent";
 import {
   McpProxyOptions,
   ToolGateway,
@@ -67,8 +60,6 @@ export class McpStdioProxy implements ToolGateway {
       timeoutTimer?: NodeJS.Timeout;
     }
   >();
-
-  private actionCounter = 0;
 
   constructor(options: McpProxyOptions) {
     this.options = {
@@ -613,6 +604,7 @@ export class McpStdioProxy implements ToolGateway {
     // 3. Behavioral Sequence Evaluation
     let hasPriorSensitiveRead = false;
     let hasPriorWorkspaceWrite = false;
+    let bMatches: any[] = [];
     if (this.options.behavioralEngine) {
       const bCtx = this.options.behavioralEngine.getContext(
         this.options.sessionId,
@@ -620,7 +612,7 @@ export class McpStdioProxy implements ToolGateway {
       hasPriorSensitiveRead = bCtx.sensitiveReads.length > 0;
       hasPriorWorkspaceWrite = bCtx.workspaceWrites.length > 0;
 
-      const bMatches = this.options.behavioralEngine.evaluate(
+      bMatches = this.options.behavioralEngine.evaluate(
         this.options.sessionId,
         {
           actionId,
@@ -699,6 +691,15 @@ export class McpStdioProxy implements ToolGateway {
         source: `mcp:${actionSource.server || "default"}`,
       },
     );
+
+    // 5.1 Doom-Loop Protection: Escalate repeated identical actions to ASK
+    const loopMatch = bMatches.find(
+      (m) => m.ruleId === "SEC_REPETITIVE_FAILURE_LOOP",
+    );
+    if (loopMatch && policyEval.decision === "ALLOW") {
+      policyEval.decision = "ASK";
+      policyEval.reason = `[Doom-Loop Guardrail] ${loopMatch.reason}`;
+    }
 
     // 6. Emit policy.evaluated Event
     const policyEv: PolicyEvaluatedEvent = {
@@ -1474,6 +1475,7 @@ export class McpStdioProxy implements ToolGateway {
     // 2. Behavioral Sequence Evaluation
     let hasPriorSensitiveRead = false;
     let hasPriorWorkspaceWrite = false;
+    let bMatches: any[] = [];
     if (this.options.behavioralEngine) {
       const bCtx = this.options.behavioralEngine.getContext(
         this.options.sessionId,
@@ -1481,7 +1483,7 @@ export class McpStdioProxy implements ToolGateway {
       hasPriorSensitiveRead = bCtx.sensitiveReads.length > 0;
       hasPriorWorkspaceWrite = bCtx.workspaceWrites.length > 0;
 
-      const bMatches = this.options.behavioralEngine.evaluate(
+      bMatches = this.options.behavioralEngine.evaluate(
         this.options.sessionId,
         {
           actionId,
@@ -1551,6 +1553,15 @@ export class McpStdioProxy implements ToolGateway {
         source: `mcp:${actionSource.server || "default"}`,
       },
     );
+
+    // 5.1 Doom-Loop Protection: Escalate repeated identical actions to ASK
+    const loopMatch = bMatches.find(
+      (m) => m.ruleId === "SEC_REPETITIVE_FAILURE_LOOP",
+    );
+    if (loopMatch && policyEval.decision === "ALLOW") {
+      policyEval.decision = "ASK";
+      policyEval.reason = `[Doom-Loop Guardrail] ${loopMatch.reason}`;
+    }
 
     // 6. Emit policy.evaluated Event
     const policyEv: PolicyEvaluatedEvent = {
