@@ -1,0 +1,221 @@
+<!doctype html>
+<!--
+  Source template for landing/og-image.png (1200x630 Open Graph / Twitter card).
+  The landing page is a static site, so the card is pre-rendered instead of
+  being generated at request time. Re-render with: scripts/og/render-og.sh
+  Terminal output below is verbatim from `agent-monitor check` (default policy).
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #1b1d2c;
+        background-image: radial-gradient(#353852 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: #fafafa;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+      }
+      .main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 48px;
+        padding: 56px 64px 0;
+      }
+      .left {
+        width: 560px;
+        flex-shrink: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 40px;
+      }
+      .logo {
+        width: 52px;
+        height: 52px;
+      }
+      .brand-name {
+        font-weight: 800;
+        font-size: 22px;
+        letter-spacing: 0.02em;
+      }
+      .badge {
+        font-family: "JetBrains Mono", monospace;
+        font-weight: 700;
+        font-size: 15px;
+        color: #d46a43;
+        background: rgba(212, 106, 67, 0.12);
+        border: 1px solid rgba(212, 106, 67, 0.45);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+      h1 {
+        font-size: 58px;
+        line-height: 1.08;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+      }
+      h1 .accent {
+        color: #d46a43;
+      }
+      .sub {
+        margin-top: 22px;
+        font-size: 21px;
+        line-height: 1.4;
+        color: #b4b8cc;
+        font-weight: 500;
+      }
+      .terminal {
+        flex: 1;
+        background: #11121c;
+        border: 1px solid #353852;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+      .term-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 13px 16px;
+        background: #232538;
+        border-bottom: 1px solid #353852;
+      }
+      .dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #4a4e6a;
+      }
+      .term-title {
+        margin-left: 8px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 13px;
+        color: #8d92a8;
+      }
+      .term-body {
+        padding: 18px 20px 20px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: #d6d8e3;
+        font-variant-ligatures: none;
+      }
+      .term-body .row + .row {
+        margin-top: 14px;
+      }
+      .prompt {
+        color: #d46a43;
+        font-weight: 700;
+      }
+      .dim {
+        color: #8d92a8;
+      }
+      .deny {
+        color: #fb7185;
+        font-weight: 700;
+      }
+      .ask {
+        color: #fbbf24;
+        font-weight: 700;
+      }
+      .metrics {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 64px;
+        padding: 26px 0 34px;
+        border-top: 1px solid #353852;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 19px;
+        font-weight: 500;
+        font-variant-ligatures: none;
+        color: #d6d8e3;
+      }
+      .metrics strong {
+        color: #fafafa;
+        font-weight: 700;
+      }
+      .metrics .sep {
+        color: #d46a43;
+      }
+      .metrics .ok {
+        color: #34d399;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="main">
+      <div class="left">
+        <div class="brand">
+          <img class="logo" src="../../landing/logo.png" alt="" />
+          <span class="brand-name">AGENT MONITOR</span>
+          <span class="badge">v4.2.0</span>
+        </div>
+        <h1>
+          Treat AI Agent Actions as
+          <span class="accent">Untrusted Syscalls.</span>
+        </h1>
+        <p class="sub">
+          Local-first runtime control plane &amp; MCP security proxy for
+          autonomous coding agents.
+        </p>
+      </div>
+
+      <div class="terminal">
+        <div class="term-bar">
+          <span class="dot"></span><span class="dot"></span
+          ><span class="dot"></span>
+          <span class="term-title">agent-monitor check</span>
+        </div>
+        <div class="term-body">
+          <div class="row">
+            <div><span class="prompt">$</span> agent-monitor check --command "rm -rf /"</div>
+            <div><span class="deny">⛔ DENY</span> <span class="dim">risk</span> 60/100 <span class="dim">· deny-destructive-rm-root</span></div>
+          </div>
+          <div class="row">
+            <div><span class="prompt">$</span> agent-monitor check -a file.write \</div>
+            <div>&nbsp;&nbsp;-p ../../etc/passwd</div>
+            <div><span class="deny">⛔ DENY</span> <span class="dim">risk</span> 45/100 <span class="dim">· deny-outside-workspace</span></div>
+          </div>
+          <div class="row">
+            <div><span class="prompt">$</span> agent-monitor check \</div>
+            <div>&nbsp;&nbsp;--command "git push origin main"</div>
+            <div><span class="ask">⚠ ASK</span> <span class="dim">· ask-git-push · human approval</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <span><strong>14-Stage</strong> Control Boundary</span>
+      <span class="sep">•</span>
+      <span><strong class="ok">243/243</strong> Tests</span>
+      <span class="sep">•</span>
+      <span><strong>&lt;1ms</strong> Overhead</span>
+      <span class="sep">•</span>
+      <span><strong>SQLite WAL</strong></span>
+    </div>
+  </body>
+</html>
