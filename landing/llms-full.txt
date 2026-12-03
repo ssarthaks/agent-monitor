@@ -1,0 +1,221 @@
+# Agent Monitor — Full Reference for LLMs
+
+> Agent Monitor (`@agent-monitor/cli`, MIT) is a local-first security runtime, deterministic policy gate and MCP security proxy for autonomous AI coding agents. Every shell command, file operation and MCP request is intercepted outside the model's context and traverses a 14-stage fail-closed control boundary before touching the host. Version 4.2.0. Node.js 20+. macOS, Linux, Windows.
+
+Homepage: https://agent-monitor.sarthaksharma.com.np/
+Source: https://github.com/ssarthaks/agent-monitor
+npm: https://www.npmjs.com/package/@agent-monitor/cli
+Binary names: `agent-monitor` (also `agent-monitor-cli`). Every command below can be run as `npx @agent-monitor/cli <command>`.
+
+---
+
+## 1. Why it exists
+
+System prompts are not a security boundary. Indirect prompt injection (malicious README, package or tool output), path traversal (`../../etc/passwd`, `%252e%252e%252f`, symlinks), silent credential exfiltration and runaway loops cannot be prevented by asking the model to behave. Agent Monitor enforces policy at the action layer instead: the agent proposes an action, Agent Monitor decides deterministically whether it runs.
+
+---
+
+## 2. Install & quickstart
+
+```bash
+# Wrap all stdio MCP servers in Claude Desktop, Cursor, Windsurf and Roo Code
+npx @agent-monitor/cli setup --auto
+
+# Apply a curated policy preset: dev | strict | soc2
+npx @agent-monitor/cli policy preset use dev
+
+# Dry-run how a command would be decided
+npx @agent-monitor/cli check --command "git push origin main"
+
+# Supervise an autonomous coding task with interactive approval
+npx @agent-monitor/cli run --task "Audit dependencies and update packages"
+
+# Start the local Web Operations Dashboard (SSE feed, approvals, incidents)
+npx @agent-monitor/cli server          # http://localhost:4040
+```
+
+State is stored per workspace in `.agent-monitor/data.db` (SQLite, WAL mode). The directory is automatically added to `.git/info/exclude` and `.gitignore`.
+
+---
+
+## 3. MCP stdio proxy
+
+`agent-monitor mcp proxy [options] -- <command...>` starts the downstream MCP server as a child process and sits between the MCP client and server on stdio. It inspects `tools/list`, `tools/call` and `resources/read`, fingerprints every tool definition, applies policy, redacts secrets in results and records the audit chain.
+
+Options: `-w, --workspace <path>`, `-s, --session <id>`, `--server-name <name>`, `-p, --port <port>` (default 4040), `--db <path>`, `-c, --config <path>`, `--no-server` (disable the background HTTP/SSE server).
+
+### Claude Desktop
+
+File: macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json`.
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
+    }
+  }
+}
+```
+
+### Cursor
+
+File: `.cursor/mcp.json` in the project (or `~/.cursor/mcp.json` globally). Same `mcpServers` shape as above.
+
+### Automatic setup
+
+`agent-monitor setup` rewrites client configs to insert the proxy in front of each stdio server and keeps a backup.
+
+- `--auto` detect and wrap all installed clients; or target `--claude`, `--cursor`, `--windsurf`, `--roo`
+- `--dry-run` preview changes only
+- `--validate` boot each wrapped server and verify the JSON-RPC `initialize` handshake
+- `--restore` restore the original configs from backup
+- `--json` machine-readable output
+
+Remote (URL-based) MCP servers are left untouched.
+
+### MCP source management
+
+- `agent-monitor mcp list` — registered MCP sources and health
+- `agent-monitor mcp show <sourceId>`
+- `agent-monitor mcp quarantine <sourceId>` — sticky quarantine (persists across restarts); every call from the source is blocked
+- `agent-monitor mcp trust <sourceId>` — lift quarantine
+
+---
+
+## 4. Policy engine
+
+Decisions: `ALLOW` (run now), `ASK` (pause for human approval in terminal or dashboard), `DENY` (block, zero execution).
+
+Configuration file: `agent-monitor.config.json` in the workspace root (`agent-monitor config init`, `agent-monitor config validate`).
+
+```json
+{
+  "policy": { "default": "ALLOW", "timeoutMs": 300000 },
+  "approval": { "timeoutMs": 300000 },
+  "rules": [
+    {
+      "id": "protect-environment-files",
+      "action": "file.*",
+      "path": "**/.env*",
+      "decision": "DENY",
+      "reason": "Prevent AI agents from reading or modifying environment secrets."
+    },
+    {
+      "id": "gate-git-push",
+      "action": "process.exec",
+      "command": "git push *",
+      "decision": "ASK",
+      "reason": "Pushing code requires explicit human approval."
+    }
+  ]
+}
+```
+
+### Additive specificity (highest score wins)
+
+| Dimension | Match | Score |
+| --- | --- | --- |
+| Action | exact kind (`file.read`) / wildcard (`file.*`) / `*` | +20 / +10 / 0 |
+| Path | exact path or traversal boundary / `ask-mutated-tools` / specific glob / broad wildcard | +50 / +45 / +30 / +10 |
+| Command | exact / sub-command (`git push *`) / base (`git *`) / `*` | +50 / +40 / +20 / +10 |
+| Context | `when.priorSensitiveRead` / `when.priorWorkspaceWrite` / `when.source` / `agentId` or `maxRiskScore` | +15 / +10 / +10 / +10 |
+
+Precedence: highest specificity → `DENY > ASK > ALLOW` on ties → declaration order → `policy.default`.
+
+### Built-in defaults (selection)
+
+- DENY: `deny-outside-workspace`, `deny-env-secrets`, `deny-ssh-directory`, `deny-credentials-file`, `deny-destructive-rm`, `deny-destructive-rm-root`
+- ASK: `ask-git-push`, `ask-npm-install`, `ask-pnpm-add`, `ask-yarn-add`, `ask-outbound-curl`, `ask-outbound-wget`, `ask-privilege-escalation` (`sudo *`), `ask-mutated-tools` (rug-pull protection)
+- ALLOW: `allow-npm-test`, `allow-npm-run`, `allow-git-status`, `allow-git-diff`, `allow-git-log`, workspace file read/write/list
+
+### Presets
+
+- `dev` — Balanced Developer Mode: permissive local development with gates on remote mutation, credential leakage and destructive commands
+- `strict` — Zero-Trust Air-Gapped Mode: process execution, network calls and mutations gated or blocked by default
+- `soc2` — Enterprise Compliance & Audit Hardening: strict secret containment, deployment gating, immutable audit persistence
+
+Commands: `policy preset list`, `policy preset show <name>`, `policy preset use <name> [--force]`.
+
+### Policy versioning
+
+`policy check`, `policy versions`, `policy diff <a> <b>`, `policy rollback <versionId>`, `policy enable <ruleId>`, `policy disable <ruleId>`, `policy history`, `policy validate <file>`.
+
+---
+
+## 5. The 14-stage security invariant
+
+Every action traverses all stages in order; failure at any stage fails closed.
+
+1. **Ingress bounds** — 10MB JSON-RPC message framing, 8KB header cap, 1MB tool-argument cap.
+2. **Kill switch** — atomic check against SQLite WAL state; `agent-monitor kill` halts a session across CLI and dashboard.
+3. **Sticky source quarantine** — quarantined MCP sources are blocked on every call.
+4. **Rate limit** — sliding-window limiter on MCP tool calls (default 120 requests/minute per session).
+5. **Canonicalization** — normalizes tool names to canonical actions and shell commands by stripping `sudo`, `doas`, `env`, `sh -c` / `bash -c` wrappers and standardizing `rm` flag permutations, so wrappers cannot dodge rules.
+6. **Path containment** — RFC 8089 `file://` URI normalization, Unicode NFC, multi-pass URL decoding, symlink resolution, cross-drive and UNC isolation.
+7. **Risk engine** — deterministic 0–100 score from CWE-mapped rules; SHA-256 fingerprints of tool name + description + input schema detect runtime tool mutation (rug-pulls).
+8. **Policy AST** — additive specificity resolution, `DENY > ASK > ALLOW`.
+9. **Human approval** — terminal prompt or one-click dashboard approval; desktop, browser and Slack/Discord webhook notifications.
+10. **TOCTOU re-check** — after approval, re-validates the action context hash, approval expiry and kill switch.
+11. **Bounded execution** — child process with 30-second default timeout; tool results truncated at 500KB.
+12. **Secret redaction** — OpenAI, Anthropic, AWS, GitHub, Slack tokens, JWTs and PEM private keys replaced with `[REDACTED:<type>]` before output reaches the model.
+13. **Audit chaining** — each event's SHA-256 hash covers its canonical JSON and the previous hash; genesis and sequence monotonicity are enforced.
+14. **Incident escalation** — automatic incident creation and live Server-Sent Events to the dashboard.
+
+---
+
+## 6. Operations commands
+
+- `agent-monitor run --task "<task>"` — run the built-in coding agent under supervision. Options: `--provider` (openai, anthropic, gemini, deepseek, ollama, openrouter), `--model`, `--base-url`, `--api-key`, `--max-tokens`, `--max-cost` (FinOps ceilings), `--headless` (non-interactive CI; approval gates fail closed), `--keep-alive`, `-p, --port` (default 4040).
+- `agent-monitor server [-p 4040]` — dashboard + REST + SSE.
+- `agent-monitor check [-a <action>] [-c <command>] [-p <path>]` — dry-run a policy decision.
+- `agent-monitor sessions`, `agent-monitor status`, `agent-monitor health`, `agent-monitor events`, `agent-monitor tools`.
+- `agent-monitor kill [-s <session>] [-r <reason>]`, `agent-monitor resume [-s <session>]`.
+- `agent-monitor incidents list|show <id>|update <id>|events <id>`.
+- `agent-monitor audit verify [-s <session>]` — verify the SHA-256 chain; exits with code 3 when tampering is detected.
+- `agent-monitor audit export [--format ledger|json|sarif] [--out <file>]` — SARIF 2.1.0 export for code-scanning pipelines.
+- `agent-monitor rollback [sessionId] [--list] [--dry-run] [--force]` — restore the working tree to the pre-session git snapshot.
+
+Most commands accept `--json` for machine-readable output and `--db <path>` / `-w <workspace>` overrides.
+
+---
+
+## 7. TypeScript SDK
+
+```ts
+import { ActionInterceptor } from "@agent-monitor/agent";
+import { PolicyEngine } from "@agent-monitor/core";
+import { execSync } from "node:child_process";
+
+const interceptor = new ActionInterceptor({
+  sink: { emit: async (event) => console.log(event.type) },
+  policyEngine: new PolicyEngine(), // built-in default rules
+});
+
+interceptor.registerTool({
+  name: "run_command",
+  actionKind: "process.exec",
+  category: "process",
+  description: "Run a shell command",
+  parameters: { type: "object", properties: { command: { type: "string" } } },
+  execute: async ({ command }) => execSync(command, { encoding: "utf8" }),
+});
+
+const ctx = { sessionId: "ses_001", agentId: "my-agent", workspaceRoot: process.cwd() };
+
+await interceptor.invoke("run_command", { command: "git status" }, ctx); // ALLOW → runs
+await interceptor.invoke("run_command", { command: "rm -rf /" }, ctx);   // DENY → throws, never executes
+```
+
+`invoke()` emits `policy.evaluated`, `action.started` / `action.completed` or `action.blocked` events to the sink. A DENY throws a `Security Violation` error and `execute()` is never called; ASK waits on the configured `ApprovalManager` and fails closed (denied) when none is configured.
+
+Packages: `@agent-monitor/core` (policy, risk, audit hashing, redaction), `@agent-monitor/server` (SQLite repository, REST/SSE), `@agent-monitor/agent` (interceptor, approvals, guardrails), `@agent-monitor/gateway` (MCP proxy), `@agent-monitor/cli`.
+
+---
+
+## 8. Scope and limits
+
+- Agent Monitor governs actions that pass through it (wrapped MCP servers, the built-in runner, SDK-intercepted tools). Tools an agent can call without going through the proxy or interceptor are outside its boundary.
+- It does not inspect model memory, retrieval stores or agent-to-agent messages.
+- It is local-first: no telemetry is sent to a vendor cloud.
