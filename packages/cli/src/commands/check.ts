@@ -89,7 +89,7 @@ export async function runPolicyCheckCommand(
       "  " +
       pc.bold(pc.white("AGENT MONITOR — Policy Dry Run Simulator")) +
       " " +
-      pc.dim("(V4.1.1)") +
+      pc.dim("(V4.2.0)") +
       "        " +
       pc.bold(pc.cyan("║")),
   );

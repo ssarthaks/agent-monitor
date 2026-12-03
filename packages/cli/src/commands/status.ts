@@ -81,7 +81,7 @@ export async function runStatusCommand(
           config: configInfo,
           database: dbInfo,
           server: serverInfo,
-          version: "4.1.1",
+          version: "4.2.0",
           timestamp: Date.now(),
         },
         null,
@@ -92,7 +92,7 @@ export async function runStatusCommand(
   }
 
   console.log(
-    pc.bold(`\nAGENT MONITOR — System & Workspace Status (V4.1.1)\n`),
+    pc.bold(`\nAGENT MONITOR — System & Workspace Status (V4.2.0)\n`),
   );
   console.log(`  ${pc.bold("Workspace:")}        ${pc.white(workspaceRoot)}`);
 
