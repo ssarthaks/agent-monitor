@@ -1,6 +1,6 @@
 # Agent Monitor — Full Reference for LLMs
 
-> Agent Monitor (`@agent-monitor/cli`, MIT) is a local-first security runtime, deterministic policy gate and MCP security proxy for autonomous AI coding agents. Every shell command, file operation and MCP request is intercepted outside the model's context and traverses a 14-stage fail-closed control boundary before touching the host. Version 4.2.0. Node.js 20+. macOS, Linux, Windows.
+> Agent Monitor (`@agent-monitor/cli`, MIT) is a local-first security runtime, deterministic policy gate and MCP security proxy for autonomous AI coding agents. Every shell command, file operation and MCP request is intercepted outside the model's context and traverses a 14-stage fail-closed control boundary before touching the host. Version 5.0.0. Node.js 20+. Tested on macOS; Linux tested in CI; Windows not supported yet.
 
 Homepage: https://agent-monitor.sarthaksharma.com.np/
 Source: https://github.com/ssarthaks/agent-monitor

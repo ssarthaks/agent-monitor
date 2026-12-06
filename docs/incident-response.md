@@ -1,4 +1,4 @@
-# Security Incident Response Guide (V4.1.0)
+# Security Incident Response Guide
 
 This runbook describes how security operators, SREs, and developers triage, investigate, contain, and resolve security incidents flagged by **Agent Monitor**.
 

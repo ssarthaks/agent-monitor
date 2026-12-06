@@ -1,5 +1,7 @@
 # Launch Kit (v4.2.0)
 
+> **For the 5.0.0 launch, use [v5.0.0.md](v5.0.0.md)** (announcement, GitHub description, post drafts and pre-launch checklist). This file is the 4.2.0 kit; its directory and SEO checklists still apply.
+
 Drafts and checklists for launching Agent Monitor. Nothing in this folder is posted automatically. Each step is done by the maintainer.
 
 - [`posts.md`](posts.md) — Show HN submission + first comment, X thread, LinkedIn post

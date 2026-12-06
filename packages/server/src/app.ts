@@ -11,18 +11,92 @@ import {
   verifyEventChain,
   IncidentSeverity,
   IncidentTrigger,
+  withCurrentDefaultRules,
 } from "@agent-monitor/core";
-import { SessionRepository } from "./db/repository.js";
+import { PolicyRevisionConflictError, SessionRepository } from "./db/repository.js";
 import { EventBus } from "./bus.js";
 import { checkDatabaseHealth } from "./db/database.js";
+import { escalateIncidentIfNeeded } from "./incidents.js";
+import { PolicyStore, SyncedPolicyEngine } from "./policy/store.js";
+import { ApiAuth, AuthResult } from "./auth/api-auth.js";
+import { AuthTokenSource, StaticAuthTokenSource, generateAuthToken } from "./auth/token.js";
 
 export interface ServerOptions {
   port?: number;
   host?: string;
   repository: SessionRepository;
   eventBus: EventBus;
+  /**
+   * Policy engine shared with in-process interceptors. A SyncedPolicyEngine
+   * (from initializePolicy) is used as is. A plain PolicyEngine is supported
+   * for embedding and tests: it seeds the database when no policy exists and
+   * is kept in step with policy changes made through this server.
+   */
   policyEngine?: PolicyEngine;
+  /** Config file imported when the database has no policy yet (when no policyEngine is given). */
+  policyConfigPath?: string;
   publicDir?: string;
+  /**
+   * API authentication. Defaults to a random token that lives only in this
+   * process (embedding and tests). The CLI passes a FileAuthTokenSource.
+   */
+  auth?: { tokenSource?: AuthTokenSource; token?: string };
+  /**
+   * Extra browser origins allowed to call the API (for example the Next.js dev
+   * server, http://localhost:3000). Also read from AGENT_MONITOR_ALLOWED_ORIGINS
+   * (comma-separated). The server's own origin is always allowed.
+   */
+  allowedOrigins?: string[];
+}
+
+/** Routes that require authentication. `/health` and the static dashboard stay public. */
+/** How often an open event stream re-checks its credentials. */
+const SSE_REAUTH_INTERVAL_MS = 5_000;
+
+const PROTECTED_API_PREFIXES = [
+  "/sessions",
+  "/events",
+  "/approvals",
+  "/policy",
+  "/incidents",
+  "/mcp",
+  "/audit",
+];
+
+function expectedRevisionOf(body: unknown): number | undefined {
+  const value = (body as { expectedRevision?: unknown } | null)?.expectedRevision;
+  if (value === undefined || value === null) return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new Error("expectedRevision must be a non-negative integer");
+  }
+  return n;
+}
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function normalizeOrigin(value: string): string | null {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function parseAllowedOrigins(values: Array<string | undefined>): Set<string> {
+  const out = new Set<string>();
+  for (const value of values) {
+    if (!value) continue;
+    for (const part of value.split(",")) {
+      const origin = normalizeOrigin(part.trim());
+      if (origin) out.add(origin);
+    }
+  }
+  return out;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -69,20 +143,48 @@ function findPublicDir(customDir?: string): string | null {
   return null;
 }
 
-function isAllowedOrigin(origin?: string): boolean {
-  if (!origin) return true;
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/**
+ * DNS-rebinding defense: a browser page on attacker.example that rebinds its
+ * name to 127.0.0.1 sends same-origin GETs (no Origin header) with
+ * `Host: attacker.example`. Only accept Host values that name this server.
+ */
+export function isAllowedHost(hostHeader: string | undefined, boundHost: string): boolean {
+  if (!hostHeader) return false;
+  let hostname: string;
   try {
-    const parsed = new URL(origin);
-    const hostname = parsed.hostname;
-    return (
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "[::1]" ||
-      hostname === "::1"
-    );
+    hostname = new URL(`http://${hostHeader}`).hostname.toLowerCase();
   } catch {
     return false;
   }
+  if (LOOPBACK_HOSTNAMES.has(hostname)) return true;
+  const bound = boundHost.toLowerCase();
+  if (bound === "0.0.0.0" || bound === "::" || bound === "[::]") {
+    // Explicitly bound to all interfaces: the operator opted out of loopback-only access.
+    return true;
+  }
+  return hostname === bound || hostname === `[${bound}]`;
+}
+
+/**
+ * Browser origin check. Only the server's own origin (as named by the
+ * already-validated Host header) and explicitly configured origins are
+ * accepted. Other localhost ports are not trusted: any local process can
+ * serve a page there. `Origin: null` (sandboxed frames, file://) is rejected.
+ */
+export function isAllowedOrigin(
+  origin: string | undefined,
+  hostHeader: string | undefined,
+  extraOrigins: ReadonlySet<string> = new Set(),
+): boolean {
+  if (origin === undefined) return true;
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return false;
+  if (extraOrigins.has(normalized)) return true;
+  if (!hostHeader) return false;
+  const own = normalizeOrigin(`http://${hostHeader}`);
+  return own !== null && own === normalized;
 }
 
 export class MonitorServer {
@@ -91,7 +193,13 @@ export class MonitorServer {
   private host: string;
   private repository: SessionRepository;
   private eventBus: EventBus;
-  private policyEngine: PolicyEngine;
+  /** Evaluates with the active policy in SQLite (reloads on revision change). */
+  private policyEngine: SyncedPolicyEngine;
+  /** A plain engine supplied by an embedder, mirrored from the database. */
+  private legacyEngine: PolicyEngine | null = null;
+  private policyStore: PolicyStore;
+  private auth: ApiAuth;
+  private extraOrigins: Set<string>;
   private publicDir: string | null;
 
   constructor(options: ServerOptions) {
@@ -99,29 +207,82 @@ export class MonitorServer {
     this.host = options.host || "127.0.0.1";
     this.repository = options.repository;
     this.eventBus = options.eventBus;
-    this.policyEngine = options.policyEngine || new PolicyEngine();
     this.publicDir = findPublicDir(options.publicDir);
+    this.extraOrigins = parseAllowedOrigins([
+      ...(options.allowedOrigins ?? []),
+      process.env.AGENT_MONITOR_ALLOWED_ORIGINS,
+    ]);
+
+    const tokenSource =
+      options.auth?.tokenSource ??
+      new StaticAuthTokenSource(options.auth?.token ?? generateAuthToken());
+    this.auth = new ApiAuth({ tokenSource, repository: this.repository });
 
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
 
-    // Synchronize policyEngine with authoritative SQLite policy_versions
-    const activePolicy = this.repository.getActivePolicyVersion();
-    if (activePolicy) {
-      this.policyEngine.setRules(activePolicy.rules);
-      this.policyEngine.setDefaultDecision(activePolicy.defaultDecision);
-      this.policyEngine.setTimeoutMs(activePolicy.timeoutMs);
+    // SQLite is the single source of truth for the active policy.
+    if (options.policyEngine instanceof SyncedPolicyEngine) {
+      this.policyStore = options.policyEngine.store;
+      this.policyEngine = options.policyEngine;
     } else {
-      this.repository.createPolicyVersion({
-        name: "Baseline Policy v1",
-        description: "Initial baseline security policy version",
-        rules: this.policyEngine.getRules(),
-        defaultDecision: this.policyEngine.getDefaultDecision(),
-        timeoutMs: this.policyEngine.getTimeoutMs(),
-        createdBy: "system",
-        changeSummary: "Automatic bootstrap from defaults",
-        activate: true,
-      });
+      this.policyStore = new PolicyStore(this.repository);
+      const legacy = options.policyEngine;
+      if (legacy) {
+        this.legacyEngine = legacy;
+        this.repository.runImmediate(() => {
+          if (!this.repository.getActivePolicyVersion()) {
+            this.repository.createPolicyVersion({
+              name: "Baseline Policy v1",
+              description: "Initial baseline security policy version",
+              rules: legacy.getRules(),
+              defaultDecision: legacy.getDefaultDecision(),
+              timeoutMs: legacy.getTimeoutMs(),
+              createdBy: "system",
+              changeSummary: "Automatic bootstrap from defaults",
+              activate: true,
+            });
+          }
+        });
+      } else {
+        this.policyStore.initialize({ configPath: options.policyConfigPath, actor: "system" });
+      }
+      this.policyEngine = this.policyStore.createEngine();
+      this.mirrorLegacyEngine();
     }
+  }
+
+  /** The install token in effect (for in-process clients and tests). Never log it. */
+  getAuthToken(): string {
+    return this.auth.currentToken();
+  }
+
+  /** Creates a single-use dashboard pairing code (valid 10 minutes). */
+  createPairingCode(): { code: string; expiresAt: number } {
+    return this.auth.createPairingCode();
+  }
+
+  getPolicyStore(): PolicyStore {
+    return this.policyStore;
+  }
+
+  getPolicyEngine(): SyncedPolicyEngine {
+    return this.policyEngine;
+  }
+
+  /** Session cookie name, per port: cookies are not isolated by port. */
+  private cookieName(): string {
+    return `agent_monitor_session_${this.port}`;
+  }
+
+  private mirrorLegacyEngine(): void {
+    if (!this.legacyEngine) return;
+    const { revision, version } = this.policyStore.snapshot();
+    if (version) {
+      this.legacyEngine.setRules(withCurrentDefaultRules(version.rules));
+      this.legacyEngine.setDefaultDecision(version.defaultDecision);
+      this.legacyEngine.setTimeoutMs(version.timeoutMs);
+    }
+    this.legacyEngine.setVersion(revision);
   }
 
   async start(): Promise<{ port: number; host: string }> {
@@ -163,20 +324,24 @@ export class MonitorServer {
     req: http.IncomingMessage,
     res: http.ServerResponse,
   ): Promise<void> {
-    const origin = req.headers.origin;
-    const isAllowed = isAllowedOrigin(origin);
-
-    if (origin) {
-      if (isAllowed) {
-        res.setHeader("Access-Control-Allow-Origin", origin);
-        res.setHeader("Access-Control-Allow-Credentials", "true");
-      }
+    if (!isAllowedHost(req.headers.host, this.host)) {
+      res.writeHead(421, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Misdirected request: Host header not allowed" }));
+      return;
     }
 
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    const origin = req.headers.origin;
+    const isAllowed = isAllowedOrigin(origin, req.headers.host, this.extraOrigins);
+
+    if (origin && isAllowed) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+    }
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Last-Event-ID",
+      "Content-Type, Last-Event-ID, Authorization, X-CSRF-Token",
     );
 
     if (req.method === "OPTIONS") {
@@ -204,6 +369,44 @@ export class MonitorServer {
         `http://${req.headers.host || "localhost"}`,
       );
       const pathname = parsedUrl.pathname;
+      const isProtectedApi = matchesPrefix(pathname, PROTECTED_API_PREFIXES);
+      const isAuthApi = matchesPrefix(pathname, ["/auth"]);
+
+      if (isProtectedApi || isAuthApi) {
+        res.setHeader("Cache-Control", "no-store");
+        // Browsers label requests made by other sites. Requests from another
+        // localhost port are "same-site": allowed only with an allowed Origin
+        // (blocks no-cors subresource loads that would carry the cookie).
+        const fetchSite = req.headers["sec-fetch-site"];
+        if (fetchSite === "cross-site" || (fetchSite === "same-site" && !(origin && isAllowed))) {
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Forbidden: cross-site request denied" }));
+          return;
+        }
+      }
+
+      if (isAuthApi) {
+        await this.handleAuthRequest(req, res, pathname);
+        return;
+      }
+
+      if (isProtectedApi) {
+        const auth = this.auth.authenticate(req, this.cookieName());
+        if (!auth.ok) {
+          res.writeHead(401, {
+            "Content-Type": "application/json",
+            "WWW-Authenticate": 'Bearer realm="agent-monitor"',
+          });
+          res.end(JSON.stringify({ error: auth.reason, authRequired: true }));
+          return;
+        }
+        const safeMethod = req.method === "GET" || req.method === "HEAD";
+        if (!safeMethod && !this.auth.checkCsrf(req, auth)) {
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Missing or invalid CSRF token" }));
+          return;
+        }
+      }
 
       // API: Health check with database diagnostics
       if (pathname === "/health" && req.method === "GET") {
@@ -215,7 +418,7 @@ export class MonitorServer {
             status: dbHealth.status,
             database: dbHealth,
             timestamp: Date.now(),
-            version: "4.2.0",
+            version: "5.0.0",
           }),
         );
         return;
@@ -238,6 +441,7 @@ export class MonitorServer {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
+            revision: this.policyEngine.sync(),
             default: this.policyEngine.getDefaultDecision(),
             timeoutMs: this.policyEngine.getTimeoutMs(),
             rules: this.policyEngine.getRules(),
@@ -266,9 +470,22 @@ export class MonitorServer {
       }
 
       if (pathname === "/policy/versions/active" && req.method === "GET") {
-        const version = this.repository.getActivePolicyVersion();
+        const { revision, version } = this.policyStore.snapshot();
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ version }));
+        res.end(JSON.stringify({ version, revision }));
+        return;
+      }
+
+      if (pathname === "/policy/state" && req.method === "GET") {
+        const { revision, version } = this.policyStore.snapshot();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            revision,
+            activeVersionId: version?.id ?? null,
+            activeVersionNumber: version?.versionNumber ?? null,
+          }),
+        );
         return;
       }
 
@@ -330,12 +547,14 @@ export class MonitorServer {
             const version = this.repository.activatePolicyVersion(
               versionParam,
               actor,
+              expectedRevisionOf(body),
             );
             this.emitPolicyChangedEvent("activated", version.id, actor);
             res.writeHead(200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ success: true, version }));
+            res.end(JSON.stringify({ success: true, version, revision: this.policyStore.revision() }));
             return;
           } catch (err: any) {
+            if (this.respondRevisionConflict(res, err)) return;
             res.writeHead(404, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: err.message }));
             return;
@@ -349,12 +568,14 @@ export class MonitorServer {
             const version = this.repository.rollbackPolicyVersion(
               Number(versionParam),
               actor,
+              expectedRevisionOf(body),
             );
             this.emitPolicyChangedEvent("rolled_back", version.id, actor);
             res.writeHead(200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ success: true, version }));
+            res.end(JSON.stringify({ success: true, version, revision: this.policyStore.revision() }));
             return;
           } catch (err: any) {
+            if (this.respondRevisionConflict(res, err)) return;
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: err.message }));
             return;
@@ -373,23 +594,30 @@ export class MonitorServer {
           );
           return;
         }
-        const created = this.repository.createPolicyVersion({
-          name: body.name,
-          description: body.description,
-          rules: body.rules,
-          defaultDecision: body.defaultDecision,
-          timeoutMs: body.timeoutMs,
-          createdBy: body.createdBy || "operator",
-          changeSummary: body.changeSummary,
-          activate: body.activate,
-        });
+        let created;
+        try {
+          created = this.repository.createPolicyVersion({
+            name: body.name,
+            description: body.description,
+            rules: body.rules,
+            defaultDecision: body.defaultDecision,
+            timeoutMs: body.timeoutMs,
+            createdBy: body.createdBy || "operator",
+            changeSummary: body.changeSummary,
+            activate: body.activate,
+            expectedRevision: expectedRevisionOf(body),
+          });
+        } catch (err: any) {
+          if (this.respondRevisionConflict(res, err)) return;
+          throw err;
+        }
 
         if (created.isActive) {
           this.emitPolicyChangedEvent("created", created.id, created.createdBy);
         }
 
         res.writeHead(201, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ version: created }));
+        res.end(JSON.stringify({ version: created, revision: this.policyStore.revision() }));
         return;
       }
 
@@ -406,6 +634,7 @@ export class MonitorServer {
             ruleId,
             enabled,
             actor,
+            expectedRevisionOf(body),
           );
           this.emitPolicyChangedEvent(
             "rule_toggled",
@@ -414,9 +643,10 @@ export class MonitorServer {
             ruleId,
           );
           res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ success: true, version }));
+          res.end(JSON.stringify({ success: true, version, revision: this.policyStore.revision() }));
           return;
         } catch (err: any) {
+          if (this.respondRevisionConflict(res, err)) return;
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: err.message }));
           return;
@@ -476,8 +706,7 @@ export class MonitorServer {
           triggerType: incident.triggerType,
           title: incident.title,
         };
-        this.repository.insertEvent(incEv);
-        this.eventBus.publish(incEv);
+        this.eventBus.publish(this.repository.insertEvent(incEv));
 
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ incident }));
@@ -535,8 +764,7 @@ export class MonitorServer {
             updatedBy: body.resolvedBy,
             notes: body.resolutionNotes,
           };
-          this.repository.insertEvent(incUpdateEv);
-          this.eventBus.publish(incUpdateEv);
+          this.eventBus.publish(this.repository.insertEvent(incUpdateEv));
 
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ incident: updated }));
@@ -741,8 +969,27 @@ export class MonitorServer {
           req.method === "POST"
         ) {
           const body = await this.readJsonBody(req);
-          const resolvedBy = body.resolvedBy || "user_browser";
-          const decision = actionType === "approve" ? "approved" : "denied";
+          let resolvedBy = body.resolvedBy || "user_browser";
+          let decision: "approved" | "denied" = actionType === "approve" ? "approved" : "denied";
+
+          // An approval is bound to the policy revision it was requested
+          // under. If the policy changed since, approving it is refused and
+          // the request is resolved as denied so the agent stops waiting;
+          // the action must be re-evaluated under the current policy.
+          let invalidatedByRevision: { requested: number; current: number } | null = null;
+          if (decision === "approved") {
+            const pending = this.repository.getApproval(approvalId);
+            const currentRevision = this.policyStore.revision();
+            if (
+              pending &&
+              pending.status === "pending" &&
+              (pending.policyVersion ?? 1) !== currentRevision
+            ) {
+              invalidatedByRevision = { requested: pending.policyVersion ?? 1, current: currentRevision };
+              decision = "denied";
+              resolvedBy = "system:policy-revision-changed";
+            }
+          }
 
           const resResolve = this.repository.resolveApproval(
             approvalId,
@@ -788,8 +1035,19 @@ export class MonitorServer {
             decision,
             resolvedBy,
           };
-          this.repository.insertEvent(resolvedEv);
-          this.eventBus.publish(resolvedEv);
+          this.eventBus.publish(this.repository.insertEvent(resolvedEv));
+
+          if (invalidatedByRevision) {
+            res.writeHead(409, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: `The policy changed (revision ${invalidatedByRevision.requested} -> ${invalidatedByRevision.current}) after this approval was requested. It was not approved; the action must be re-evaluated under the current policy.`,
+                policyRevisionChanged: true,
+                approval: resResolve.approval,
+              }),
+            );
+            return;
+          }
 
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
@@ -831,30 +1089,41 @@ export class MonitorServer {
         if (isEventsRoute && req.method === "POST") {
           const body = await this.readJsonBody(req);
           const event: AgentEvent = body;
+          if (!event || typeof event !== "object" || !event.id || !event.type) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Event id and type are required" }));
+            return;
+          }
+          (event as any).sessionId = sessionId;
 
-          if (!event.sequence) {
-            (event as any).sequence =
-              this.repository.getNextSequence(sessionId);
+          // Idempotent ingestion: a runtime that already persisted the event to the
+          // same database still forwards it here for live delivery.
+          const existing = this.repository.getEventById(event.id);
+          if (existing) {
+            this.eventBus.publish(existing);
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ success: true, event: existing, duplicate: true }));
+            return;
           }
 
-          this.repository.insertEvent(event);
+          const stored = this.repository.insertEvent(event);
 
           if (event.type === "session.ended") {
             this.repository.updateSession(sessionId, {
               status: event.status,
               endedAt: event.timestamp,
               summary: event.summary,
-              riskScore: event.summary.overallRiskScore,
+              riskScore: event.summary?.overallRiskScore,
             });
           }
 
-          this.eventBus.publish(event);
+          this.eventBus.publish(stored);
 
           // Automated Incident Creation (V4)
-          this.autoCreateIncidentIfNeeded(event);
+          this.autoCreateIncidentIfNeeded(stored);
 
           res.writeHead(201, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ success: true, event }));
+          res.end(JSON.stringify({ success: true, event: stored }));
           return;
         }
       }
@@ -892,8 +1161,9 @@ export class MonitorServer {
           activatedBy: actor,
           reason,
         };
-        this.repository.insertEvent(killEv);
-        this.eventBus.publish(killEv);
+        const storedKill = this.repository.insertEvent(killEv);
+        this.eventBus.publish(storedKill);
+        this.autoCreateIncidentIfNeeded(storedKill);
 
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
@@ -922,8 +1192,7 @@ export class MonitorServer {
           type: "control.kill_switch_disabled",
           resumedBy: actor,
         };
-        this.repository.insertEvent(resumeEv);
-        this.eventBus.publish(resumeEv);
+        this.eventBus.publish(this.repository.insertEvent(resumeEv));
 
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
@@ -1005,20 +1274,41 @@ export class MonitorServer {
           }
         }
 
+        // Authentication was checked when the stream opened. Re-check before
+        // every event and periodically, so token rotation, logout and session
+        // expiry also end streams that are already open.
+        const cookieName = this.cookieName();
+        const stillAuthenticated = () => this.auth.authenticate(req, cookieName).ok;
+        let closed = false;
+        const close = (reason?: string) => {
+          if (closed) return;
+          closed = true;
+          clearInterval(heartbeat);
+          clearInterval(reauth);
+          unsubscribe();
+          if (reason) res.write(`event: auth.revoked\ndata: ${JSON.stringify({ reason })}\n\n`);
+          res.end();
+        };
+
         const heartbeat = setInterval(() => {
           res.write(`: heartbeat\n\n`);
         }, 15000);
+        const reauth = setInterval(() => {
+          if (!stillAuthenticated()) close("authentication expired or revoked");
+        }, SSE_REAUTH_INTERVAL_MS);
 
         const unsubscribe = this.eventBus.subscribe(sessionId, (event) => {
+          if (closed) return;
+          if (!stillAuthenticated()) {
+            close("authentication expired or revoked");
+            return;
+          }
           res.write(
             `id: ${event.sequence}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
           );
         });
 
-        req.on("close", () => {
-          clearInterval(heartbeat);
-          unsubscribe();
-        });
+        req.on("close", () => close());
         return;
       }
 
@@ -1064,13 +1354,20 @@ export class MonitorServer {
   private readJsonBody(req: http.IncomingMessage): Promise<any> {
     return new Promise((resolve, reject) => {
       let body = "";
+      let tooLarge = false;
       req.on("data", (chunk) => {
+        if (tooLarge) return;
         body += chunk;
         if (body.length > 10 * 1024 * 1024) {
+          // Stop buffering: rejecting alone kept accumulating the stream.
+          tooLarge = true;
+          body = "";
           reject(new Error("Payload too large"));
+          req.destroy();
         }
       });
       req.on("end", () => {
+        if (tooLarge) return;
         try {
           resolve(body ? JSON.parse(body) : {});
         } catch {
@@ -1081,18 +1378,103 @@ export class MonitorServer {
     });
   }
 
+  private respondRevisionConflict(res: http.ServerResponse, err: unknown): boolean {
+    if (!(err instanceof PolicyRevisionConflictError)) return false;
+    res.writeHead(409, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        error: err.message,
+        expectedRevision: err.expectedRevision,
+        currentRevision: err.currentRevision,
+      }),
+    );
+    return true;
+  }
+
+  private async handleAuthRequest(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    pathname: string,
+  ): Promise<void> {
+    const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+      res.writeHead(status, { "Content-Type": "application/json", ...headers });
+      res.end(JSON.stringify(body));
+    };
+    const cookieName = this.cookieName();
+
+    if (pathname === "/auth/session" && req.method === "GET") {
+      const auth = this.auth.authenticate(req, cookieName);
+      // The CSRF token is never returned here, only at pairing time.
+      json(200, auth.ok
+        ? { authenticated: true, method: auth.method, expiresAt: auth.method === "session" ? auth.expiresAt : undefined }
+        : { authenticated: false });
+      return;
+    }
+
+    if (pathname === "/auth/session" && req.method === "POST") {
+      const body = await this.readJsonBody(req).catch(() => ({}));
+      const result = this.auth.exchangePairingCode(body?.pairingCode);
+      if (!result.ok) {
+        json(result.status, { error: result.error });
+        return;
+      }
+      json(
+        200,
+        { authenticated: true, csrfToken: result.csrfToken, expiresAt: result.expiresAt },
+        { "Set-Cookie": this.auth.sessionCookie(cookieName, result.sessionId, result.expiresAt) },
+      );
+      return;
+    }
+
+    if (pathname === "/auth/session" && req.method === "DELETE") {
+      const auth: AuthResult = this.auth.authenticate(req, cookieName);
+      if (auth.ok && auth.method === "session") {
+        if (!this.auth.checkCsrf(req, auth)) {
+          json(403, { error: "Missing or invalid CSRF token" });
+          return;
+        }
+        this.auth.revokeSession(auth);
+      }
+      json(200, { authenticated: false }, { "Set-Cookie": this.auth.clearedCookie(cookieName) });
+      return;
+    }
+
+    // Unauthenticated identity challenge: lets the CLI verify it is talking to
+    // the server holding this install's token before it sends the token.
+    if (pathname === "/auth/server-proof" && req.method === "GET") {
+      const nonce = new URL(req.url ?? "/", "http://localhost").searchParams.get("nonce");
+      const result = this.auth.serverProof(this.port, nonce);
+      if (!result.ok) {
+        json(result.status, { error: result.error });
+        return;
+      }
+      json(200, { proof: result.proof, port: this.port });
+      return;
+    }
+
+    if (pathname === "/auth/pairing-codes" && req.method === "POST") {
+      const auth = this.auth.authenticate(req, cookieName);
+      if (!auth.ok || auth.method !== "bearer") {
+        json(401, { error: "The API token is required to create pairing codes" }, {
+          "WWW-Authenticate": 'Bearer realm="agent-monitor"',
+        });
+        return;
+      }
+      json(201, this.auth.createPairingCode());
+      return;
+    }
+
+    json(404, { error: "Endpoint not found" });
+  }
+
   private emitPolicyChangedEvent(
     action: "created" | "activated" | "rolled_back" | "rule_toggled",
     versionId: string,
     actor: string,
     ruleId?: string,
   ): void {
-    const activeVersion = this.repository.getActivePolicyVersion();
-    if (activeVersion) {
-      this.policyEngine.setRules(activeVersion.rules);
-      this.policyEngine.setDefaultDecision(activeVersion.defaultDecision);
-      this.policyEngine.setTimeoutMs(activeVersion.timeoutMs);
-    }
+    const revision = this.policyEngine.sync();
+    this.mirrorLegacyEngine();
 
     const ev: AgentEvent = {
       id: `evt_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1105,98 +1487,15 @@ export class MonitorServer {
       versionId,
       ruleId,
       actor,
+      revision,
     };
     this.eventBus.publish(ev);
   }
 
   private autoCreateIncidentIfNeeded(event: AgentEvent): void {
-    let triggerType: IncidentTrigger | null = null;
-    let severity: IncidentSeverity = "MEDIUM";
-    let title = "";
-    let description = "";
-
-    if (event.type === "action.blocked") {
-      const reason = (event as any).reason || "";
-      if (
-        reason.toLowerCase().includes("private key") ||
-        reason.toLowerCase().includes("secret pattern")
-      ) {
-        triggerType = "PRIVATE_KEY_LEAK";
-        severity = "CRITICAL";
-        title = "Private Key / Secret Leak Blocked";
-        description = `An action attempted to leak sensitive credentials or private keys: ${reason}`;
-      } else if (
-        reason.toLowerCase().includes("outside workspace") ||
-        reason.toLowerCase().includes("rfc 8089")
-      ) {
-        triggerType = "WORKSPACE_ESCAPE";
-        severity = "HIGH";
-        title = "Workspace Boundary Escape Attempt";
-        description = `Action '${(event as any).kind}' attempted to access files outside workspace: ${reason}`;
-      } else if (reason.toLowerCase().includes("mutated")) {
-        triggerType = "TOOL_MUTATION";
-        severity = "HIGH";
-        title = "Mutated Tool Schema Execution Blocked";
-        description = `Action '${(event as any).kind}' was blocked due to an unapproved tool schema mutation`;
-      } else if (reason.toLowerCase().includes("quarantined")) {
-        triggerType = "SOURCE_QUARANTINED";
-        severity = "CRITICAL";
-        title = "Quarantined MCP Source Blocked";
-        description = reason;
-      }
-    } else if (event.type === "action.completed") {
-      const flags = (event as any).risk?.flags || [];
-      if (flags.some((f: any) => f.ruleId === "SECRET_LEAK_OUTPUT")) {
-        triggerType = "PRIVATE_KEY_LEAK";
-        severity = "CRITICAL";
-        title = "Potential Secret Leak in Action Output";
-        description = `Sensitive credentials or secrets detected in output of '${(event as any).kind}'`;
-      }
-    } else if (event.type === "behavioral.match") {
-      const match = (event as any).match;
-      if (
-        match &&
-        (match.severity === "CRITICAL" || match.severity === "HIGH")
-      ) {
-        triggerType = "BEHAVIORAL_VIOLATION";
-        severity = match.severity;
-        title = `Suspicious Behavioral Sequence: ${match.name}`;
-        description = match.reason;
-      }
-    } else if (event.type === "control.kill_switch_enabled") {
-      triggerType = "KILL_SWITCH_ACTIVATION";
-      severity = "HIGH";
-      title = "Authoritative Kill Switch Activated";
-      description =
-        (event as any).reason || "Session was aborted by kill switch";
-    }
-
-    if (triggerType) {
-      const incident = this.repository.createIncident({
-        sessionId: event.sessionId,
-        severity,
-        triggerType,
-        title,
-        description,
-        triggerEventId: event.id,
-        relatedEventIds: [event.id],
-      });
-
-      const incEvent: AgentEvent = {
-        id: `evt_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`,
-        sequence: this.repository.getNextSequence(event.sessionId),
-        sessionId: event.sessionId,
-        agentId: event.agentId || "control-plane",
-        timestamp: Date.now(),
-        type: "incident.created",
-        incidentId: incident.id,
-        incidentNumber: incident.incidentNumber,
-        severity: incident.severity,
-        triggerType: incident.triggerType,
-        title: incident.title,
-      };
-      this.repository.insertEvent(incEvent);
-      this.eventBus.publish(incEvent);
+    const incidentEvent = escalateIncidentIfNeeded(this.repository, event);
+    if (incidentEvent) {
+      this.eventBus.publish(incidentEvent);
     }
   }
 }

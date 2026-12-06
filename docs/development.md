@@ -26,7 +26,7 @@ apps/
 # Install all dependencies
 npm install
 
-# Build all TypeScript packages & Next.js static export
+# Build all TypeScript packages (core, server, agent, gateway, cli)
 npm run build
 
 # Build only the web dashboard and copy export to server/public
@@ -40,7 +40,21 @@ npm run cli -- <command>
 
 # Start the web dashboard in development mode (hot reloading)
 npm run dev:web
+
+# Typecheck package sources, scripts and the dashboard (what CI runs)
+npm run typecheck
 ```
+
+**Dashboard development against a local server.** The dev server (`http://localhost:3000`) is a different origin from the API server (`:4040`), so the API rejects it unless allowed explicitly:
+
+```bash
+AGENT_MONITOR_ALLOWED_ORIGINS=http://localhost:3000 npm run cli -- server
+npm run dev:web    # then pair with the code printed by the server
+```
+
+**Tests and the API token.** `vitest.setup.ts` points `AGENT_MONITOR_HOME` at a temporary directory, so tests never touch your real `~/.agent-monitor/auth-token`. Server tests pass `auth: { token: TEST_API_TOKEN }` and send it with `authFetch` (`packages/server/test/helpers/api-auth.ts`).
+
+**CI.** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test`, `npm run build` and `npm run build:web` on Ubuntu and macOS (Node 20 and 22) for every pull request. A Windows job runs too but does not block.
 
 ---
 

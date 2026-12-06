@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import pc from "picocolors";
+import { ensureAuthToken } from "@agent-monitor/server";
 
 export type SupportedClient = "claude" | "cursor" | "windsurf" | "roo";
 
@@ -166,15 +167,28 @@ export function isServerAlreadyWrapped(server: McpServerConfig): boolean {
 /**
  * Wraps an MCP server entry so it runs through `agent-monitor mcp proxy -- <original>`.
  */
-export function wrapServerConfig(server: McpServerConfig): McpServerConfig {
+export function wrapServerConfig(server: McpServerConfig, serverName?: string): McpServerConfig {
   const originalCommand = server.command;
   const originalArgs = server.args || [];
+  // A stable, per-entry name gives each server its own source identity for
+  // quarantine, trust and tool fingerprints (otherwise every npx server is "mcp:npx").
+  const nameArgs = serverName ? ["--server-name", serverName] : [];
 
   return {
     ...server,
     command: "npx",
-    args: ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", originalCommand, ...originalArgs],
+    args: ["-y", "@agent-monitor/cli", "mcp", "proxy", ...nameArgs, "--", originalCommand, ...originalArgs],
   };
+}
+
+/**
+ * True for entries wrapped by an older `setup` that did not pass `--server-name`.
+ */
+export function isWrappedWithoutServerName(server: McpServerConfig): boolean {
+  if (!isServerAlreadyWrapped(server) || !Array.isArray(server.args)) return false;
+  const sep = server.args.indexOf("--");
+  const proxyArgs = sep === -1 ? server.args : server.args.slice(0, sep);
+  return proxyArgs.includes("proxy") && !proxyArgs.includes("--server-name");
 }
 
 /**
@@ -305,6 +319,18 @@ export function processClientConfig(
         action: "skipped",
         originalCommand: "",
       });
+    } else if (isWrappedWithoutServerName(current) && current.command === "npx") {
+      // Upgrade in place: re-wrap the original command with a distinct server name.
+      const wrapped = wrapServerConfig(unwrapServerConfig(current), name);
+      updatedServers[name] = wrapped;
+      anyModified = true;
+      serverResults.push({
+        serverName: name,
+        action: "wrapped",
+        originalCommand: current.command,
+        newCommand: wrapped.command,
+        newArgs: wrapped.args,
+      });
     } else if (isServerAlreadyWrapped(current)) {
       updatedServers[name] = current;
       serverResults.push({
@@ -313,7 +339,7 @@ export function processClientConfig(
         originalCommand: current.command,
       });
     } else {
-      const wrapped = wrapServerConfig(current);
+      const wrapped = wrapServerConfig(current, name);
       updatedServers[name] = wrapped;
       anyModified = true;
       serverResults.push({
@@ -477,6 +503,20 @@ export async function runSetupCommand(options: SetupCommandOptions = {}): Promis
   const workspaceRoot = path.resolve(options.workspace || process.cwd());
   const allTargets = getCandidateConfigPaths(workspaceRoot);
 
+  // Per-install API token for the local API (created once; never printed).
+  if (!options.dryRun && !options.restore) {
+    try {
+      const token = ensureAuthToken();
+      if (token.created && !options.json) {
+        console.log(pc.dim(`\n  Created the local API token: ${token.path} (mode 600)`));
+      }
+    } catch (err: any) {
+      if (!options.json) {
+        console.error(pc.yellow(`\n⚠️  Could not create the local API token: ${err.message}`));
+      }
+    }
+  }
+
   // Filter targets based on flags
   let selectedTargets: ClientConfigTarget[] = [];
   if (options.claude) {
@@ -548,7 +588,7 @@ export async function runSetupCommand(options: SetupCommandOptions = {}): Promis
     ? "AGENT MONITOR — Restore Original MCP Configurations"
     : options.dryRun
       ? "AGENT MONITOR — Auto-Setup Preview (Dry Run)"
-      : "AGENT MONITOR — One-Command MCP Security Setup (v4.2.0)";
+      : "AGENT MONITOR — One-Command MCP Security Setup (v5.0.0)";
 
   console.log(pc.bold(`\n${modeHeader}\n`));
 

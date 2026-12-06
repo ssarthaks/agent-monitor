@@ -69,18 +69,39 @@ export function resolveStorageDir(
     process.env.AGENT_MONITOR_GLOBAL_STORAGE === "true" ||
     process.env.AGENT_MONITOR_GLOBAL_STORAGE === "1";
 
-  if (useGlobal) {
+  const globalDirFor = () => {
     const hash = crypto.createHash("sha256").update(workspaceRoot).digest("hex").slice(0, 16);
     const globalDir = path.join(os.homedir(), ".agent-monitor", "workspaces", hash);
     if (!fs.existsSync(globalDir)) {
-      fs.mkdirSync(globalDir, { recursive: true });
+      fs.mkdirSync(globalDir, { recursive: true, mode: 0o700 });
     }
     return globalDir;
+  };
+
+  if (useGlobal) {
+    return globalDirFor();
+  }
+
+  // MCP clients often spawn servers with cwd "/" (or another read-only directory).
+  // Never try to create "/.agent-monitor": use per-user storage instead.
+  const resolvedRoot = path.resolve(workspaceRoot);
+  if (path.parse(resolvedRoot).root === resolvedRoot) {
+    return globalDirFor();
   }
 
   const localDir = path.join(workspaceRoot, ".agent-monitor");
   if (!fs.existsSync(localDir)) {
-    fs.mkdirSync(localDir, { recursive: true });
+    try {
+      fs.mkdirSync(localDir, { recursive: true, mode: 0o700 });
+    } catch (err: any) {
+      if (["EACCES", "EPERM", "EROFS", "ENOENT", "ENOTDIR"].includes(err?.code)) {
+        process.stderr.write(
+          `[Agent Monitor] Cannot create ${localDir} (${err.code}); using per-user storage under ~/.agent-monitor/workspaces instead.\n`,
+        );
+        return globalDirFor();
+      }
+      throw err;
+    }
   }
 
   // Ensure Git never tracks local storage
@@ -101,4 +122,35 @@ export function resolveDatabasePath(
   }
   const storageDir = resolveStorageDir(workspaceRoot, options);
   return path.join(storageDir, "data.db");
+}
+
+/**
+ * Read-only counterpart of resolveDatabasePath for diagnostics: returns where
+ * the database for a workspace lives (or would live) without creating any
+ * directory. Mirrors the fallbacks of resolveStorageDir: explicit --db,
+ * global storage, root workspaces, and a per-user fallback directory that was
+ * used because the workspace was not writable.
+ */
+export function locateDatabasePath(
+  workspaceRoot: string,
+  options: { db?: string; globalStorage?: boolean } = {}
+): string {
+  if (options.db) {
+    return path.resolve(options.db);
+  }
+  const resolvedRoot = path.resolve(workspaceRoot);
+  const hash = crypto.createHash("sha256").update(workspaceRoot).digest("hex").slice(0, 16);
+  const globalDb = path.join(os.homedir(), ".agent-monitor", "workspaces", hash, "data.db");
+  const useGlobal =
+    options.globalStorage ||
+    process.env.AGENT_MONITOR_GLOBAL_STORAGE === "true" ||
+    process.env.AGENT_MONITOR_GLOBAL_STORAGE === "1";
+  if (useGlobal || path.parse(resolvedRoot).root === resolvedRoot) {
+    return globalDb;
+  }
+  const localDb = path.join(workspaceRoot, ".agent-monitor", "data.db");
+  if (!fs.existsSync(localDb) && fs.existsSync(globalDb)) {
+    return globalDb;
+  }
+  return localDb;
 }

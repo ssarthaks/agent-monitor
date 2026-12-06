@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import child_process from "node:child_process";
 import {
   sendDesktopNotification,
   sendWebhookAlert,
@@ -13,9 +14,12 @@ describe("Out-of-Band Developer Notifications (v4.5.0)", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+    vi.restoreAllMocks();
   });
 
   it("handles desktop notifications safely without crashing", () => {
+    // Stub the OS notifier so the test suite never pops a real notification.
+    vi.spyOn(child_process, "spawn").mockImplementation((() => ({ unref() {} })) as any);
     expect(() => {
       sendDesktopNotification("Test Title", "Test Message");
     }).not.toThrow();

@@ -1,23 +1,25 @@
 # Agent Monitor — Product Roadmap & Execution Plan
 
+> **This file records feature phases that are already shipped.** All six phases below were released together in the published **4.2.0** package. They were originally planned under the working labels v4.2.0–v5.0.0; those labels were never package versions and are replaced here by phase numbers, so they do not collide with the **5.0.0 security release** ([CHANGELOG.md](CHANGELOG.md)). The current plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
 This document tracks upcoming releases, technical phases, and step-by-step implementation tasks for **Agent Monitor** to maximize developer adoption, streamline onboarding, and provide fail-safe operational guardrails.
 
 ---
 
 ## 🎯 Release Overview
 
-| Version | Focus Area | Status | Primary Milestone |
+| Phase | Focus Area | Status | Primary Milestone |
 | :--- | :--- | :--- | :--- |
-| **v4.2.0** | Zero-Friction Onboarding & Presets | ✅ Completed | One-command setup (`--claude`, `--cursor`) & policy packs |
-| **v4.2.1** | Hosted Live Playground | ✅ Completed | Interactive `/demo` on `agent-monitor.sarthaksharma.com.np` |
-| **v4.3.0** | FinOps & Doom-Loop Circuit Breaker | ✅ Completed | Runaway agent prevention & token cost ceilings |
-| **v4.4.0** | Universal Multi-Model Support | ✅ Completed | Anthropic, OpenAI, Gemini, DeepSeek, and Ollama providers |
-| **v4.5.0** | Out-of-Band Developer Notifications | ✅ Completed | OS desktop alerts, browser alerts, & Slack/Discord webhooks |
-| **v5.0.0** | Git Time Machine & CI/CD Hardening | ✅ Completed | 1-click workspace snapshot rollback & GitHub Action SARIF |
+| **Phase 1** | Zero-Friction Onboarding & Presets | ✅ Shipped in 4.2.0 | One-command setup (`--claude`, `--cursor`) & policy packs |
+| **Phase 2** | Hosted Live Playground | ✅ Shipped in 4.2.0 | Interactive `/demo` on `agent-monitor.sarthaksharma.com.np` |
+| **Phase 3** | FinOps & Doom-Loop Circuit Breaker | ✅ Shipped in 4.2.0 | Runaway agent prevention & token cost ceilings |
+| **Phase 4** | Universal Multi-Model Support | ✅ Shipped in 4.2.0 | Anthropic, OpenAI, Gemini, DeepSeek, and Ollama providers |
+| **Phase 5** | Out-of-Band Developer Notifications | ✅ Shipped in 4.2.0 | OS desktop alerts, browser alerts, & Slack/Discord webhooks |
+| **Phase 6** | Git Time Machine & CI/CD Hardening | ✅ Shipped in 4.2.0 | 1-click workspace snapshot rollback & GitHub Action SARIF |
 
 ---
 
-## Phase 1: Zero-Friction Onboarding & Policy Presets (v4.2.0)
+## Phase 1: Zero-Friction Onboarding & Policy Presets (shipped in 4.2.0)
 
 **Goal:** Allow developers to integrate Agent Monitor into their existing workflow (Cursor, Claude Desktop) in under 30 seconds without manually editing JSON files.
 
@@ -46,7 +48,7 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 
 ---
 
-## Phase 2: Hosted Live Demo Playground (v4.2.1)
+## Phase 2: Hosted Live Demo Playground (shipped in 4.2.0)
 
 **Goal:** Allow visitors on `https://agent-monitor.sarthaksharma.com.np/` to experience the full Web DevTools control plane without installing or cloning anything locally.
 
@@ -65,7 +67,7 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 
 ---
 
-## Phase 3: Runaway Agent & FinOps Guardrails (v4.3.0)
+## Phase 3: Runaway Agent & FinOps Guardrails (shipped in 4.2.0)
 
 **Goal:** Prevent autonomous coding agents from entering expensive doom loops (repeating identical failing edits/commands) or burning unexpected token budgets.
 
@@ -85,7 +87,7 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 
 ---
 
-## Phase 4: Universal Multi-Model Support (v4.4.0)
+## Phase 4: Universal Multi-Model Support (shipped in 4.2.0)
 
 **Goal:** Allow users to run `agent-monitor run` with any major LLM provider, not just DeepSeek.
 
@@ -109,7 +111,7 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 
 ---
 
-## Phase 5: Out-of-Band & Developer Notifications (v4.5.0)
+## Phase 5: Out-of-Band & Developer Notifications (shipped in 4.2.0)
 
 **Goal:** Ensure developers never miss an approval gate while an autonomous agent runs in the background.
 
@@ -129,7 +131,7 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 
 ---
 
-## Phase 6: Git Time Machine & CI/CD Hardening (v5.0.0)
+## Phase 6: Git Time Machine & CI/CD Hardening (shipped in 4.2.0)
 
 **Goal:** Provide full peace of mind with instant workspace rollback and enterprise CI/CD integration.
 
@@ -159,27 +161,27 @@ This document tracks upcoming releases, technical phases, and step-by-step imple
 ## 📌 Implementation Checklist & Priority Sequence
 
 ```text
-[COMPLETED] Phase 1: Zero-Friction Setup & Policy Presets (v4.2.0)
+[COMPLETED] Phase 1: Zero-Friction Setup & Policy Presets (shipped in 4.2.0)
   ├── 1.1 CLI Auto-Setup Command (--claude, --cursor, --windsurf, --roo, --auto)
   └── 1.2 Curated Security Policy Presets (dev, strict, soc2)
 
-[COMPLETED] Phase 2: Hosted Live Demo Playground (v4.2.1)
+[COMPLETED] Phase 2: Hosted Live Demo Playground (shipped in 4.2.0)
   ├── 2.1 Web Dashboard Demo Mode & Simulated SSE Engine
   └── 2.2 Hosted Deployment Integration (/demo on production domain)
 
-[COMPLETED] Phase 3: Runaway Agent & FinOps Guardrails (v4.3.0)
+[COMPLETED] Phase 3: Runaway Agent & FinOps Guardrails (shipped in 4.2.0)
   ├── 3.1 Doom-Loop & Repetitive Action Detection
   └── 3.2 Token Budget Limits (--max-cost, --max-tokens)
 
-[COMPLETED] Phase 4: Universal Multi-Model Support (v4.4.0)
+[COMPLETED] Phase 4: Universal Multi-Model Support (shipped in 4.2.0)
   ├── 4.1 Provider-Agnostic LLM Interface (UniversalLlmClient)
   └── 4.2 OpenAI / Anthropic / Gemini / DeepSeek / Ollama Adapters
 
-[COMPLETED] Phase 5: Out-of-Band & Developer Notifications (v4.5.0)
+[COMPLETED] Phase 5: Out-of-Band & Developer Notifications (shipped in 4.2.0)
   ├── 5.1 Desktop Notifications (macOS / Linux / Windows) & Web Notifications API
   └── 5.2 Slack & Discord Webhook Alerts
 
-[COMPLETED] Phase 6: Git Time Machine & CI/CD Hardening (v5.0.0)
+[COMPLETED] Phase 6: Git Time Machine & CI/CD Hardening (shipped in 4.2.0)
   ├── 6.1 Git Time Machine Snapshots & 1-Click Rollback (agent-monitor rollback)
   └── 6.2 Headless CI/CD Fail-Closed Mode & OASIS SARIF Export (--format sarif)
 ```

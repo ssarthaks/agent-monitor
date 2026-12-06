@@ -1,4 +1,4 @@
-# Production Operations Guide (V4.1.0)
+# Production Operations Guide
 
 This guide covers operational requirements, database maintenance, sizing, monitoring, and production deployment of **Agent Monitor**.
 

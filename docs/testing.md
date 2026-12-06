@@ -19,7 +19,7 @@ npx vitest run packages/core/test/policy-engine.test.ts
 
 ---
 
-## 2. Test Suite Architecture (34 Test Suites, 202 Tests)
+## 2. Test Suite Architecture (55 Test Files, 358 Tests)
 
 | Test Suite | Location | Scope |
 | :--- | :--- | :--- |
@@ -55,6 +55,18 @@ npx vitest run packages/core/test/policy-engine.test.ts
 | **CLI Commands Tests** | `packages/cli/test/cli-commands.test.ts` | `config init`, `--force` overwriting, config validation, kill/resume commands. |
 | **CLI V4 Commands Tests** | `packages/cli/test/cli-v4.test.ts` | `policy versions/rollback/diff`, `incidents`, `mcp quarantine/trust`, `audit verify`, `--json`. |
 | **Benchmarks Tests** | `packages/server/test/benchmarks.test.ts` | Policy evaluation, path normalization, SQLite hash chaining throughput. |
+| **Compound Command Policy Tests** | `packages/core/test/policy-compound-commands.test.ts` | Shell command splitting, `sh -c` wrappers, substitutions; compound commands cannot ride an ALLOW prefix rule. |
+| **Post-Approval Audit Tests** | `packages/agent/test/post-approval-audit.test.ts` | A policy change during a pending approval records `action.blocked` (post-approval revalidation). |
+| **Process Timeout Tests** | `packages/agent/test/process-exec-timeout.test.ts` | `run_command` kills commands that ignore SIGTERM or leave background jobs holding the pipe. |
+| **MCP Cancellation Tests** | `packages/gateway/test/mcp-cancellation.test.ts` | `notifications/cancelled` during approval denies the request and never executes it. |
+| **MCP Normalization Hardening Tests** | `packages/gateway/test/mcp-normalization-hardening.test.ts` | `move_file` source containment, argv-style and compound commands evaluated in full. |
+| **Server Hardening Tests** | `packages/server/test/server-hardening.test.ts` | Host header checks (DNS rebinding), redacted live delivery, idempotent ingestion, redacted approval params. |
+| **Policy Store Tests** | `packages/server/test/policy-store.test.ts` | SQLite as the single policy source: fresh install, one-time import, fail-closed invalid config, drift without silent overwrite, revisions and compare-and-set, export/import round trip, upgrade from a 4.2 database. |
+| **API Authentication Tests** | `packages/server/test/api-auth.test.ts` | Bearer token, pairing codes, HttpOnly/SameSite cookie, CSRF, Origin and `Sec-Fetch-Site` checks, token file permissions, rotation, event streams ending on rotation or logout, server identity proof, concurrent token creation. |
+| **CLI API Client Tests** | `packages/cli/test/api-client.test.ts` | The CLI sends the token only to a server that proves it holds it (port squatter, relay, non-Agent-Monitor server). |
+| **Multi-Process Policy Tests** | `packages/cli/test/multi-process-policy.test.ts` | Separate `server`, `mcp proxy` and CLI processes on one database: shared revision, CLI changes enforced by the running proxy, approvals invalidated by policy changes, `policy import`. |
+| **MCP Proxy Startup Tests** | `packages/cli/test/mcp-proxy-startup.test.ts` | Refuses to start with an invalid config, falls back to per-user storage, exits with the downstream exit code. |
+| **Notification Injection Tests** | `packages/cli/test/notify-injection.test.ts` | Untrusted text never enters AppleScript/PowerShell source or `notify-send` options. |
 
 
 ---

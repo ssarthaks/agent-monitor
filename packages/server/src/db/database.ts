@@ -32,13 +32,19 @@ export function checkDatabaseHealth(db: Database): DatabaseHealthInfo {
     const quick =
       (db.pragma("quick_check", { simple: true }) as string) || "error";
 
+    // Migration ids are "NNN_name"; report the highest applied number.
     let migrationVersion = 0;
     try {
-      const row = db
-        .prepare("SELECT MAX(version) as max_v FROM schema_migrations")
-        .get() as any;
-      migrationVersion = row?.max_v ?? 0;
-    } catch {}
+      const rows = db.prepare("SELECT id FROM schema_migrations").all() as Array<{
+        id: string;
+      }>;
+      for (const { id } of rows) {
+        const n = Number.parseInt(String(id), 10);
+        if (Number.isFinite(n) && n > migrationVersion) migrationVersion = n;
+      }
+    } catch {
+      // No migrations table: report 0.
+    }
 
     const isOk = integrity === "ok" && quick === "ok";
 
@@ -84,12 +90,22 @@ export function createDatabase(dbPath: string = ":memory:"): Database {
   db.pragma("foreign_keys = ON");
   db.pragma("synchronous = NORMAL");
 
-  // Verify DB integrity at startup
-  const integrity = db.pragma("integrity_check", { simple: true }) as string;
-  if (integrity !== "ok") {
-    throw new Error(
-      `FATAL: SQLite database integrity check failed: ${integrity}`,
-    );
+  // Verify DB structure at startup. quick_check detects page and b-tree
+  // corruption; the full integrity_check additionally cross-checks indexes
+  // against tables but costs ~4x more and grows with database size (about
+  // 65 ms for a 38 MB ledger, see docs/BENCHMARKS.md). It runs in
+  // `agent-monitor health`, or at every open when
+  // AGENT_MONITOR_DB_FULL_INTEGRITY_CHECK=1.
+  if (
+    process.env.AGENT_MONITOR_DB_FULL_INTEGRITY_CHECK === "1" ||
+    process.env.AGENT_MONITOR_DB_FULL_INTEGRITY_CHECK === "true"
+  ) {
+    const integrity = db.pragma("integrity_check", { simple: true }) as string;
+    if (integrity !== "ok") {
+      throw new Error(
+        `FATAL: SQLite database integrity check failed: ${integrity}`,
+      );
+    }
   }
   const quick = db.pragma("quick_check", { simple: true }) as string;
   if (quick !== "ok") {

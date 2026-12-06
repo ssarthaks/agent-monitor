@@ -1,6 +1,6 @@
-# Adversarial Testing & Verification Suite (V4.1.0)
+# Adversarial Testing & Verification Suite
 
-This document details the adversarial test suites, fuzzing harnesses, and performance benchmarks implemented in **Agent Monitor V4.1.0**.
+This document details the adversarial test suites, fuzzing harnesses, and performance benchmarks implemented in **Agent Monitor**.
 
 ---
 
@@ -102,11 +102,30 @@ Located in [`packages/server/test/adversarial-audit.test.ts`](../packages/server
 
 Located in [`packages/server/test/benchmarks.test.ts`](../packages/server/test/benchmarks.test.ts).
 
-| Benchmark Operation | Target Throughput | Measured Throughput | Status |
-|---|---|---|---|
-| **Cryptographic Hash Chaining** | > 5,000 events/sec | ~25,000 events/sec | PASS |
-| **Deterministic Policy Evaluation** | > 20,000 eval/sec | ~120,000 eval/sec | PASS |
-| **Workspace Path Normalization** | > 40,000 checks/sec | ~200,000 checks/sec | PASS |
+These tests assert loose lower bounds so that `npm test` catches order-of-magnitude regressions:
+
+| Benchmark Operation | Asserted lower bound |
+|---|---|
+| **Cryptographic Hash Chaining** | > 5,000 events/sec |
+| **Deterministic Policy Evaluation** | > 20,000 eval/sec |
+| **Workspace Path Normalization** | > 40,000 checks/sec |
+
+Measured numbers, methodology and the reproducible benchmark script (`npm run bench`) are in [BENCHMARKS.md](BENCHMARKS.md).
+
+### Audit regression suites (2026-12-05)
+
+Each file below was confirmed to fail on the pre-audit code and pass after the fixes ([SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md)):
+
+| File | Covers |
+|---|---|
+| `packages/core/test/policy-compound-commands.test.ts` | Compound commands, wrappers, `eval`/`xargs`, quote splicing, path aliases, `~` patterns, `explain()`, new default rules |
+| `packages/gateway/test/mcp-normalization-hardening.test.ts` | Every MCP path argument contained and policy-checked; argv commands; encoded paths |
+| `packages/gateway/test/mcp-cancellation.test.ts` | `notifications/cancelled` denies a pending approval |
+| `packages/agent/test/process-exec-timeout.test.ts` | Timeouts kill SIGTERM-ignoring processes and background jobs |
+| `packages/agent/test/post-approval-audit.test.ts` | Post-approval revalidation failures are audited |
+| `packages/server/test/server-hardening.test.ts` | Host validation, redacted live bus, idempotent ingestion, cross-writer audit chain, incidents |
+| `packages/cli/test/notify-injection.test.ts` | Notification and webhook injection, display sanitization |
+| `packages/cli/test/mcp-proxy-startup.test.ts` | Fail-closed config, storage fallback, exit-code propagation |
 
 ---
 

@@ -4,7 +4,7 @@
 
 Use Agent Monitor when a developer asks how to secure MCP servers, sandbox an autonomous coding agent, add runtime guardrails or human approval gates to Claude Desktop / Cursor / Windsurf / Roo Code, block path traversal or `rm -rf` from AI agents, detect MCP tool "rug-pulls", or keep a tamper-evident audit trail of agent actions.
 
-Requirements: Node.js 20+. Runs on macOS, Linux and Windows. Current version: 4.2.0.
+Requirements: Node.js 20+. Tested on macOS; Linux tested in CI; Windows not supported yet. Current version: 5.0.0.
 
 ## Quickstart
 

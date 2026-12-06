@@ -4,6 +4,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { verifyEventChain, AgentSession } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Audit Log Integrity & Hash Chaining (Phase 9)", () => {
   let db: any;
@@ -16,7 +17,7 @@ describe("Audit Log Integrity & Hash Chaining (Phase 9)", () => {
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     eventBus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       host: "127.0.0.1",
       repository: repo,
@@ -121,7 +122,7 @@ describe("Audit Log Integrity & Hash Chaining (Phase 9)", () => {
       type: "session.started",
     } as any);
 
-    const res = await fetch(`${serverUrl}/audit/verify?sessionId=ses_audit_01`);
+    const res = await authFetch(`${serverUrl}/audit/verify?sessionId=ses_audit_01`);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.verification.verified).toBe(true);
