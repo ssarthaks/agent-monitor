@@ -48,14 +48,14 @@ Before relying on a 🟢 or ❔ row, run `agent-monitor setup --dry-run --valida
 | Platform | Status | Evidence and known gaps |
 | :--- | :--- | :--- |
 | macOS (arm64) | ✅ | Full test suite (55 files, 358 tests), typecheck, both production builds and benchmarks run on macOS 27.2 / Node 24.12. Also verified there: the AppleScript notification fix with a real `osascript`, and the v5.0.0 dashboard pairing in headless Chrome. |
-| Linux | ❔ | All code paths are POSIX (process groups, `notify-send --`, file modes 0600/0700). The new CI workflow runs Ubuntu with Node 20 and 22, but **it has not run yet**. Linux stays unverified until a green run. |
-| Windows | ❔ / ❌ for npx servers | The notification fix (PowerShell reads environment variables) was verified by reading the code only. On timeout, `run_command` kills only the direct child (`cmd.exe`): Windows has no POSIX process groups and `taskkill /T` is not used, so grandchildren may survive. The proxy spawns the downstream command without a shell, so `npx`-based servers (`npx.cmd`) are **expected to fail to start** (AM-29). The API token file relies on POSIX modes: on Windows, `chmod` is a no-op and the file inherits the directory's ACL. The CI workflow has a non-blocking Windows job that has not run yet. |
+| Linux | 🟨 CI only | CI on `ubuntu-latest` with Node 20 and 22 passes typecheck, all 358 tests (including the real-process proxy and multi-process policy tests), the package build and the dashboard build ([first green run](https://github.com/ssarthaks/agent-monitor/actions/runs/47642579246), 2026-12-06). Not yet used on a real Linux desktop with an MCP client. |
+| Windows | ❌ Not supported | The non-blocking Windows CI job ([run](https://github.com/ssarthaks/agent-monitor/actions/runs/47642579246)) fails 12 of 358 tests (9 skipped): `file://` URIs resolve to Windows paths (they are still rejected, with a different error), CRLF line endings, `cmd` quoting, a locked SQLite file during cleanup (EBUSY), and the proxy and server child-process tests time out. The proxy spawns the downstream command without a shell, so `npx`-based servers (`npx.cmd`) are expected to fail to start (AM-29). On timeout, `run_command` kills only the direct child. The API token file relies on POSIX modes. |
 
 ## Runtime
 
 | Component | Requirement | Notes |
 | :--- | :--- | :--- |
-| Node.js | Tested on 24.12. `@types/node` targets 20. | `engines.node >= 20` is declared in every package. CI is configured for 20 and 22 (not yet run). |
+| Node.js | Tested on 24.12. `@types/node` targets 20. | `engines.node >= 20` is declared in every package. CI passes on Node 20 and 22 (Ubuntu and macOS). |
 | better-sqlite3 | Native module; needs a prebuilt binary or build tools | npm 11 may block install scripts; `npm rebuild better-sqlite3` fixes a missing binary. |
 | API token | `~/.agent-monitor/auth-token` (file 0600, directory 0700) | Shared by every workspace for one OS user. Override the directory with `AGENT_MONITOR_HOME`, which must then be the same for the server and the CLI. |
 | Storage | `<workspace>/.agent-monitor/` (mode 0700) | Falls back to `~/.agent-monitor/workspaces/<hash>/` when the workspace is `/` or not writable (typical when an MCP client starts servers with cwd `/`), or when `AGENT_MONITOR_GLOBAL_STORAGE=1`. |
