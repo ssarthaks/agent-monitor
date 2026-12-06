@@ -21,13 +21,15 @@ describe("Database Migrations (Phase 1)", () => {
       "005_v40_mcp_sources",
       "006_v40_idempotency_and_indexes",
       "007_v41_production_hardening",
+      "008_v50_policy_revisions_and_api_auth",
     ]);
     expect(result.skipped).toEqual([]);
 
     const applied = runner.getAppliedMigrations();
-    expect(applied.length).toBe(7);
+    expect(applied.length).toBe(8);
     expect(applied[0].id).toBe("001_initial");
     expect(applied[6].id).toBe("007_v41_production_hardening");
+    expect(applied[7].id).toBe("008_v50_policy_revisions_and_api_auth");
 
     db.close();
   });
@@ -39,7 +41,7 @@ describe("Database Migrations (Phase 1)", () => {
     // Second run should skip everything
     const secondRun = runner.runMigrations();
     expect(secondRun.applied).toEqual([]);
-    expect(secondRun.skipped.length).toBe(7);
+    expect(secondRun.skipped.length).toBe(8);
 
     db.close();
   });
@@ -106,7 +108,7 @@ describe("Database Migrations (Phase 1)", () => {
     // Run V4 migration runner
     const runner = new MigrationRunner(db);
     const result = runner.runMigrations();
-    expect(result.applied.length).toBe(7);
+    expect(result.applied.length).toBe(8);
 
     // Verify existing data is preserved
     const session = db
@@ -163,5 +165,15 @@ describe("Database Migrations (Phase 1)", () => {
 
     // 4. Cleanup
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+});
+
+describe("checkDatabaseHealth", () => {
+  it("REGRESSION: reports the highest applied migration number (was always 0)", () => {
+    const db = createDatabase(":memory:");
+    const health = checkDatabaseHealth(db);
+    expect(health.status).toBe("ok");
+    expect(health.migrationsVersion).toBe(MIGRATIONS.length);
+    db.close();
   });
 });

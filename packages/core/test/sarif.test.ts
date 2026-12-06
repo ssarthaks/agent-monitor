@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { generateSarifReport } from "../src/audit/sarif.js";
 import { AgentEvent } from "../src/events/types.js";
 
-describe("SARIF Security Audit Exporter (v5.0.0)", () => {
+describe("SARIF Security Audit Exporter", () => {
   it("generates an OASIS standard SARIF v2.1.0 report with zero findings when clean", () => {
     const report = generateSarifReport([]);
 

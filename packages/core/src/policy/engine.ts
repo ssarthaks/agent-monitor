@@ -6,9 +6,31 @@ import {
   PolicyRule,
   PolicyActionContext,
   EvaluatedAction,
+  PolicyExplanation,
+  PolicyRuleCandidate,
+  PolicySegmentEvaluation,
 } from "./types.js";
-import { DEFAULT_POLICY_RULES } from "./defaults.js";
-import { calculateRuleSpecificity, matchesRule } from "./matcher.js";
+import { composeStoredRules } from "./config-io.js";
+import {
+  calculateRuleSpecificity,
+  explainRuleSpecificity,
+  matchesRule,
+} from "./matcher.js";
+import { analyzeShellCommand } from "./command.js";
+
+type RankedRule = { rule: PolicyRule; specificity: number; order: number };
+
+/** Rules are copied so enabling/disabling a rule never mutates shared defaults. */
+function cloneRules(rules: PolicyRule[]): PolicyRule[] {
+  return rules.map((r) => ({ ...r, when: r.when ? { ...r.when } : undefined }));
+}
+
+function isShellCommandAction(action: EvaluatedAction): boolean {
+  return (
+    typeof action.params?.command === "string" &&
+    (action.kind === "process.exec" || action.category === "process")
+  );
+}
 
 const SAFETY_PREFERENCE_ORDER: Record<PolicyDecision, number> = {
   DENY: 3,
@@ -36,14 +58,12 @@ export class PolicyEngine {
       this.config.policy?.timeoutMs ||
       300000;
 
-    const userRules = this.config.rules || [];
-    const combinedRules =
-      userRules.length > 0
-        ? [...userRules, ...DEFAULT_POLICY_RULES]
-        : DEFAULT_POLICY_RULES;
+    // User rules first, then built-in rules; a user rule reusing a built-in
+    // id replaces that built-in rule (see composeStoredRules).
+    const combinedRules = composeStoredRules(this.config.rules || []);
 
     // Pre-calculate specificity and track declaration order for deterministic evaluation
-    this.rules = combinedRules.map((rule, order) => ({
+    this.rules = cloneRules(combinedRules).map((rule, order) => ({
       rule,
       specificity: calculateRuleSpecificity(rule),
       order,
@@ -58,16 +78,82 @@ export class PolicyEngine {
    * 2. Safety precedence (DENY > ASK > ALLOW)
    * 3. Rule declaration order (earlier declared in config wins)
    * 4. Default policy fallback
+   *
+   * Shell commands that contain several simple commands (`a && b`, `a | b`,
+   * `bash -c 'a; b'`) are evaluated per simple command as well as as a whole;
+   * the most restrictive decision wins. If the command uses command or process
+   * substitution, which cannot be analyzed statically, an ALLOW is escalated to ASK.
    */
   evaluate(
     action: EvaluatedAction,
     context: PolicyActionContext = { workspaceRoot: process.cwd() },
   ): PolicyEvaluation {
-    const matching: Array<{
-      rule: PolicyRule;
-      specificity: number;
-      order: number;
-    }> = [];
+    return this.evaluateInternal(action, context).evaluation;
+  }
+
+  /**
+   * Explains a decision: every matching rule in precedence order, specificity
+   * breakdowns, per-command results for compound commands, and a recommended
+   * next step. Uses exactly the same code path as `evaluate`.
+   */
+  explain(
+    action: EvaluatedAction,
+    context: PolicyActionContext = { workspaceRoot: process.cwd() },
+  ): PolicyExplanation {
+    const { evaluation, ranked, segmentRanks } = this.evaluateInternal(
+      action,
+      context,
+    );
+
+    const toCandidates = (items: RankedRule[]): PolicyRuleCandidate[] =>
+      items.map((m) => ({
+        ruleId: m.rule.id,
+        name: m.rule.name,
+        decision: m.rule.decision,
+        specificity: m.specificity,
+        specificityBreakdown: explainRuleSpecificity(m.rule).parts,
+        declarationOrder: m.order,
+        reason: m.rule.reason,
+      }));
+
+    const segments = segmentRanks?.map((s) => ({
+      command: s.command,
+      decision: s.evaluation.decision,
+      matchingRules: toCandidates(s.ranked),
+      usedDefault: s.ranked.length === 0,
+    }));
+
+    return {
+      evaluation,
+      matchingRules: toCandidates(ranked),
+      defaultDecision: this.defaultDecision,
+      usedDefault: ranked.length === 0 && !evaluation.rule,
+      precedence:
+        "Highest specificity wins; ties resolve DENY > ASK > ALLOW, then earlier declaration order. No match applies the default decision. Compound shell commands take the most restrictive decision of all their simple commands.",
+      segments,
+      recommendation: this.recommend(evaluation, ranked.length === 0),
+    };
+  }
+
+  private recommend(evaluation: PolicyEvaluation, usedDefault: boolean): string {
+    const ruleRef = evaluation.rule ? `rule '${evaluation.rule.id}'` : "the default decision";
+    switch (evaluation.decision) {
+      case "DENY":
+        return `Blocked by ${ruleRef}. If this action is legitimate, change that rule or add a narrower ALLOW rule with specificity greater than ${evaluation.specificity}; DENY wins ties.`;
+      case "ASK":
+        return `Requires human approval because of ${ruleRef}. Approve it in the dashboard or terminal, or add a narrower ALLOW rule with specificity greater than ${evaluation.specificity} if it should run unattended.`;
+      default:
+        return usedDefault
+          ? `Allowed only because no rule matched and policy.default is ALLOW. Consider policy.default "ASK" or an explicit rule for actions of this kind.`
+          : `Allowed by ${ruleRef}.`;
+    }
+  }
+
+  private rank(
+    action: EvaluatedAction,
+    context: PolicyActionContext,
+  ): RankedRule[] {
+    const matching: RankedRule[] = [];
 
     for (const item of this.rules) {
       if (item.rule.enabled === false) {
@@ -76,15 +162,6 @@ export class PolicyEngine {
       if (matchesRule(item.rule, action, context)) {
         matching.push(item);
       }
-    }
-
-    if (matching.length === 0) {
-      return {
-        decision: this.defaultDecision,
-        matchedPolicies: [],
-        specificity: 0,
-        reason: `No specific policy matched. Applied default decision: ${this.defaultDecision}.`,
-      };
     }
 
     // Sort matching rules by precedence:
@@ -105,18 +182,130 @@ export class PolicyEngine {
       return a.order - b.order;
     });
 
-    const winner = matching[0];
-    const matchedPolicies = matching.map((m) => m.rule.id);
+    return matching;
+  }
 
+  private decide(ranked: RankedRule[]): PolicyEvaluation {
+    if (ranked.length === 0) {
+      return {
+        decision: this.defaultDecision,
+        matchedPolicies: [],
+        specificity: 0,
+        reason: `No specific policy matched. Applied default decision: ${this.defaultDecision}.`,
+      };
+    }
+
+    const winner = ranked[0];
     return {
       decision: winner.rule.decision,
-      matchedPolicies,
+      matchedPolicies: ranked.map((m) => m.rule.id),
       specificity: winner.specificity,
       reason:
         winner.rule.reason ||
         `Matched policy rule '${winner.rule.id}' with decision ${winner.rule.decision}.`,
       rule: winner.rule,
     };
+  }
+
+  private evaluateInternal(
+    action: EvaluatedAction,
+    context: PolicyActionContext,
+  ): {
+    evaluation: PolicyEvaluation;
+    ranked: RankedRule[];
+    segmentRanks?: Array<{
+      command: string;
+      ranked: RankedRule[];
+      evaluation: PolicyEvaluation;
+    }>;
+  } {
+    const result = this.evaluateUnversioned(action, context);
+    // Bind every decision to the policy revision that produced it, so an
+    // approval can be invalidated if the policy changes before execution.
+    result.evaluation = { ...result.evaluation, policyVersion: this.version };
+    return result;
+  }
+
+  private evaluateUnversioned(
+    action: EvaluatedAction,
+    context: PolicyActionContext,
+  ): {
+    evaluation: PolicyEvaluation;
+    ranked: RankedRule[];
+    segmentRanks?: Array<{
+      command: string;
+      ranked: RankedRule[];
+      evaluation: PolicyEvaluation;
+    }>;
+  } {
+    const ranked = this.rank(action, context);
+    const whole = this.decide(ranked);
+
+    if (!isShellCommandAction(action)) {
+      return { evaluation: whole, ranked };
+    }
+
+    const analysis = analyzeShellCommand(action.params.command);
+    if (!analysis.isCompound && !analysis.hasSubstitution) {
+      return { evaluation: whole, ranked };
+    }
+
+    const segmentRanks = analysis.segments.map((command) => {
+      const segRanked = this.rank(
+        { ...action, params: { ...action.params, command } },
+        context,
+      );
+      return { command, ranked: segRanked, evaluation: this.decide(segRanked) };
+    });
+
+    // Most restrictive decision wins; the whole-command result wins ties.
+    let final: PolicyEvaluation = whole;
+    let finalSource: string | null = null;
+    for (const seg of segmentRanks) {
+      if (
+        SAFETY_PREFERENCE_ORDER[seg.evaluation.decision] >
+        SAFETY_PREFERENCE_ORDER[final.decision]
+      ) {
+        final = seg.evaluation;
+        finalSource = seg.command;
+      }
+    }
+
+    const matchedPolicies = Array.from(
+      new Set([
+        ...whole.matchedPolicies,
+        ...segmentRanks.flatMap((s) => s.evaluation.matchedPolicies),
+      ]),
+    );
+
+    const segments: PolicySegmentEvaluation[] = segmentRanks.map((s) => ({
+      command: s.command,
+      decision: s.evaluation.decision,
+      ruleId: s.evaluation.rule?.id,
+      reason: s.evaluation.reason,
+    }));
+
+    let evaluation: PolicyEvaluation = {
+      ...final,
+      matchedPolicies,
+      reason: finalSource
+        ? `Compound command: '${finalSource}' resolved to ${final.decision}. ${final.reason}`
+        : final.reason,
+      segments,
+    };
+
+    if (analysis.hasSubstitution && evaluation.decision === "ALLOW") {
+      evaluation = {
+        ...evaluation,
+        decision: "ASK",
+        reason:
+          "Command uses command or process substitution ($(...), backticks, <(...)) that cannot be evaluated statically; human approval required.",
+        rule: undefined,
+        specificity: 0,
+      };
+    }
+
+    return { evaluation, ranked, segmentRanks };
   }
 
   getRules(): PolicyRule[] {
@@ -142,7 +331,7 @@ export class PolicyEngine {
   }
 
   setRules(rules: PolicyRule[]): void {
-    this.rules = rules.map((rule, order) => ({
+    this.rules = cloneRules(rules).map((rule, order) => ({
       rule,
       specificity: calculateRuleSpecificity(rule),
       order,

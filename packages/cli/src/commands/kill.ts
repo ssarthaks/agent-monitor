@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import { createDatabase, SessionRepository } from "@agent-monitor/server";
+import { apiFetch, authFailureHint } from "../api-client.js";
 
 export interface KillCommandOptions {
   session?: string;
@@ -55,7 +56,7 @@ export async function runKillCommand(
 
   // 1. Try sending kill to running Monitor Server over REST API
   try {
-    const res = await fetch(
+    const res = await apiFetch(
       `http://127.0.0.1:${port}/sessions/${sessionId}/kill`,
       {
         method: "POST",
@@ -79,6 +80,8 @@ export async function runKillCommand(
       );
       return;
     }
+    const hint = authFailureHint(res.status);
+    if (hint) console.error(pc.yellow(`${hint}\nFalling back to updating the database directly.`));
   } catch {
     // Server might not be running; fall back to direct SQLite modification
   }
@@ -148,7 +151,7 @@ export async function runResumeCommand(
 
   // 1. Try sending resume to running Monitor Server over REST API
   try {
-    const res = await fetch(
+    const res = await apiFetch(
       `http://127.0.0.1:${port}/sessions/${sessionId}/resume`,
       {
         method: "POST",
@@ -171,6 +174,8 @@ export async function runResumeCommand(
       );
       return;
     }
+    const hint = authFailureHint(res.status);
+    if (hint) console.error(pc.yellow(`${hint}\nFalling back to updating the database directly.`));
   } catch {
     // Server might not be running; fall back to direct SQLite modification
   }

@@ -4,6 +4,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { calculateSessionRisk, AgentSession } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Session Risk Scoring & Explainability (Phase 4)", () => {
   let db: any;
@@ -16,7 +17,7 @@ describe("Session Risk Scoring & Explainability (Phase 4)", () => {
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     eventBus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       host: "127.0.0.1",
       repository: repo,
@@ -156,7 +157,7 @@ describe("Session Risk Scoring & Explainability (Phase 4)", () => {
       risk: { level: "HIGH", score: 80, flags: [] },
     });
 
-    const res = await fetch(`${serverUrl}/sessions/ses_risk_01/risk-breakdown`);
+    const res = await authFetch(`${serverUrl}/sessions/ses_risk_01/risk-breakdown`);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.breakdown.sessionId).toBe("ses_risk_01");

@@ -6,9 +6,9 @@ Agent Monitor is a security boundary, so we treat bypasses of that boundary as v
 
 | Version | Supported |
 | :--- | :--- |
-| 4.2.x | ✅ |
-| 4.1.x | ✅ (critical fixes only) |
-| < 4.1 | ❌ |
+| 5.0.x | ✅ |
+| 4.2.x | ❌ Please upgrade: the security fixes in 5.0.0 are not backported ([upgrade guide](docs/upgrading-to-5.0.md)) |
+| < 4.2 | ❌ |
 
 Fixes are released as new patch versions of the `@agent-monitor/*` packages on npm.
 

@@ -5,6 +5,7 @@ import { SessionRepository } from '../src/db/repository.js';
 import { EventBus } from '../src/bus.js';
 import { MonitorServer } from '../src/app.js';
 import { AgentSession, ActionStartedEvent, ActionCompletedEvent } from '@agent-monitor/core';
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe('Server & SQLite persistence', () => {
   let db: any;
@@ -18,7 +19,7 @@ describe('Server & SQLite persistence', () => {
     db = createDatabase(':memory:');
     repo = new SessionRepository(db);
     bus = new EventBus();
-    server = new MonitorServer({ repository: repo, eventBus: bus, port: 0 });
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN }, repository: repo, eventBus: bus, port: 0 });
     const { port } = await server.start();
     serverPort = port;
     serverUrl = `http://127.0.0.1:${port}`;
@@ -105,7 +106,7 @@ describe('Server & SQLite persistence', () => {
   });
 
   it('serves HTTP API and reconstructs session events', async () => {
-    const resCreate = await fetch(`${serverUrl}/sessions`, {
+    const resCreate = await authFetch(`${serverUrl}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -120,7 +121,7 @@ describe('Server & SQLite persistence', () => {
     });
     expect(resCreate.status).toBe(201);
 
-    const resEvent = await fetch(`${serverUrl}/sessions/ses_http_1/events`, {
+    const resEvent = await authFetch(`${serverUrl}/sessions/ses_http_1/events`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -138,11 +139,11 @@ describe('Server & SQLite persistence', () => {
     });
     expect(resEvent.status).toBe(201);
 
-    const resSession = await fetch(`${serverUrl}/sessions/ses_http_1`);
+    const resSession = await authFetch(`${serverUrl}/sessions/ses_http_1`);
     const sessionData = await resSession.json();
     expect(sessionData.session.riskScore).toBe(60);
 
-    const resEvents = await fetch(`${serverUrl}/sessions/ses_http_1/events`);
+    const resEvents = await authFetch(`${serverUrl}/sessions/ses_http_1/events`);
     const eventsData = await resEvents.json();
     expect(eventsData.events.length).toBe(1);
     expect(eventsData.events[0].actionId).toBe('act_http_1');
@@ -182,6 +183,7 @@ describe('Server & SQLite persistence', () => {
     await new Promise<void>((resolve) => {
       const req = http.get(
         `http://127.0.0.1:${serverPort}/events/stream?sessionId=ses_sse_test&afterSeq=0`,
+        { headers: bearer() },
         (res) => {
           res.on('data', (chunk) => {
             const str = chunk.toString();

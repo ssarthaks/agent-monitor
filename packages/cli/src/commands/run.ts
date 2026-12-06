@@ -7,15 +7,16 @@ import {
   AgentSession,
   SessionEndedEvent,
   RiskAnalyzer,
-  PolicyEngine,
   ApprovalRequest,
   BehavioralEngine,
+  sanitizeForDisplay,
 } from "@agent-monitor/core";
 import {
   createDatabase,
   SessionRepository,
   EventBus,
   MonitorServer,
+  escalateIncidentIfNeeded,
 } from "@agent-monitor/server";
 import {
   ActionInterceptor,
@@ -38,6 +39,8 @@ import {
 import { resolveDatabasePath } from "../storage.js";
 import { sendDesktopNotification, sendWebhookAlert } from "../notify.js";
 import { createGitSnapshot } from "../git-snapshot.js";
+import { openSharedPolicy, serverTokenSource } from "../policy-runtime.js";
+import { apiFetch } from "../api-client.js";
 
 export interface RunCommandOptions {
   task: string;
@@ -127,30 +130,22 @@ export async function runAgentCommand(
     process.exit(1);
   }
 
-  // 1. Load Policy Configuration
   const configPath = options.config
     ? path.resolve(options.config)
     : path.join(workspaceRoot, "agent-monitor.config.json");
 
-  let policyEngine: PolicyEngine;
-  if (fs.existsSync(configPath)) {
-    try {
-      const config = PolicyEngine.loadFromFile(configPath);
-      policyEngine = new PolicyEngine(config);
-    } catch (err: any) {
-      console.error(
-        pc.red(`\n❌ Policy Configuration Error: ${err.message}\n`),
-      );
-      process.exit(1);
-    }
-  } else {
-    policyEngine = new PolicyEngine();
-  }
-
-  // 2. Initialize SQLite Database & Repositories
+  // 1. Initialize SQLite Database & Repositories
   const db = createDatabase(dbPath);
   const repository = new SessionRepository(db);
   const eventBus = new EventBus();
+
+  // 2. Shared policy: the active policy in SQLite (config imported only on first use)
+  const policy = openSharedPolicy(repository, configPath, (m) => console.error(m));
+  if (!policy) {
+    db.close();
+    process.exit(1);
+  }
+  const policyEngine = policy.engine;
 
   // 3. Start Monitor Server or reuse running server if EADDRINUSE
   let server: MonitorServer | null = null;
@@ -162,9 +157,17 @@ export async function runAgentCommand(
       repository,
       eventBus,
       policyEngine,
+      auth: { tokenSource: serverTokenSource() },
     });
     const { port: actualPort } = await server.start();
     serverUrl = `http://127.0.0.1:${actualPort}`;
+    if (process.stdout.isTTY && !options.headless) {
+      const pairing = server.createPairingCode();
+      console.log(
+        pc.dim(`  Dashboard pairing code: `) + pc.bold(pairing.code) +
+          pc.dim(` (single use, valid 10 minutes; more with: agent-monitor auth pair)`),
+      );
+    }
   } catch (err: any) {
     if (err.code === "EADDRINUSE") {
       server = null;
@@ -203,7 +206,7 @@ export async function runAgentCommand(
   // If an external background server is running, notify it of session creation
   if (!server) {
     try {
-      fetch(`${serverUrl}/sessions`, {
+      apiFetch(`${serverUrl}/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(session),
@@ -225,17 +228,23 @@ export async function runAgentCommand(
     storage: repository,
     timeoutMs: policyEngine.getTimeoutMs(),
     onApprovalRequested: async (approval: ApprovalRequest) => {
+      // Everything below shows agent-controlled text to the human approver:
+      // neutralize ANSI/control/bidi characters so the prompt cannot be spoofed.
+      const shownTarget = sanitizeForDisplay(
+        approval.params.command || approval.params.path || "Action review required",
+      );
+
       // Trigger native OS desktop notification
       sendDesktopNotification(
         "Agent Monitor — Human Approval Required",
-        `${approval.actionKind}: ${approval.params.command || approval.params.path || "Action review required"}`,
+        `${approval.actionKind}: ${shownTarget}`,
       );
 
       // Trigger Webhook notification if configured
       if (process.env.AGENT_MONITOR_WEBHOOK_URL) {
         sendWebhookAlert(process.env.AGENT_MONITOR_WEBHOOK_URL, {
           title: "Agent Monitor — Human Approval Required",
-          text: `Session ${sessionId} requires approval for ${approval.actionKind}:\n\`${approval.params.command || approval.params.path || ""}\``,
+          text: `Session ${sessionId} requires approval for ${approval.actionKind}:\n\`${shownTarget}\``,
           details: {
             sessionId,
             actionKind: approval.actionKind,
@@ -273,12 +282,12 @@ export async function runAgentCommand(
       );
       if (approval.params.command) {
         console.log(
-          `  ${pc.bold("Command:")}    ${pc.white(approval.params.command)}`,
+          `  ${pc.bold("Command:")}    ${pc.white(sanitizeForDisplay(approval.params.command))}`,
         );
       }
       if (approval.params.path) {
         console.log(
-          `  ${pc.bold("Path:")}       ${pc.white(approval.params.path)}`,
+          `  ${pc.bold("Path:")}       ${pc.white(sanitizeForDisplay(approval.params.path))}`,
         );
       }
       console.log(
@@ -287,7 +296,7 @@ export async function runAgentCommand(
       console.log(
         `  ${pc.bold("Policy:")}     ${pc.yellow(approval.matchedPolicies.join(", ") || "custom rule")}`,
       );
-      console.log(`  ${pc.bold("Reason:")}     ${pc.white(approval.reason)}`);
+      console.log(`  ${pc.bold("Reason:")}     ${pc.white(sanitizeForDisplay(approval.reason))}`);
       console.log();
       console.log(
         pc.dim("  You can also approve/deny from the web dashboard."),
@@ -400,15 +409,15 @@ export async function runAgentCommand(
           decision,
           resolvedBy,
         };
-        repository.insertEvent(resolvedEv);
-        eventBus.publish(resolvedEv);
+        const storedResolved = repository.insertEvent(resolvedEv);
+        eventBus.publish(storedResolved);
 
         if (!server) {
           try {
-            fetch(`${serverUrl}/sessions/${sessionId}/events`, {
+            apiFetch(`${serverUrl}/sessions/${sessionId}/events`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(resolvedEv),
+              body: JSON.stringify(storedResolved),
             }).catch(() => {});
           } catch {
             // ignore
@@ -422,21 +431,25 @@ export async function runAgentCommand(
   const interceptor = new ActionInterceptor({
     sink: {
       emit: async (event: AgentEvent) => {
-        if (!event.sequence) {
-          (event as any).sequence = repository.getNextSequence(sessionId);
-        }
-        repository.insertEvent(event);
-        eventBus.publish(event);
+        // The repository assigns the authoritative sequence/hash and redacts secrets.
+        const stored = repository.insertEvent(event);
+        const incidentEvent = escalateIncidentIfNeeded(repository, stored);
+        const toPublish = incidentEvent ? [stored, incidentEvent] : [stored];
 
-        if (!server) {
-          try {
-            fetch(`${serverUrl}/sessions/${sessionId}/events`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(event),
-            }).catch(() => {});
-          } catch {
-            // ignore
+        for (const ev of toPublish) {
+          eventBus.publish(ev);
+          if (!server) {
+            // Forward to an already-running dashboard server for live delivery;
+            // ingestion there is idempotent when it shares this database.
+            try {
+              apiFetch(`${serverUrl}/sessions/${sessionId}/events`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(ev),
+              }).catch(() => {});
+            } catch {
+              // ignore
+            }
           }
         }
       },

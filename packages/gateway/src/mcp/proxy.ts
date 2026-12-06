@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import pc from "picocolors";
@@ -19,7 +20,10 @@ import {
   computeActionContextHash,
 } from "@agent-monitor/core";
 
-import { resolveSafeWorkspacePath } from "@agent-monitor/agent";
+import {
+  resolveSafeWorkspacePath,
+  computePolicyPathAliases,
+} from "@agent-monitor/agent";
 import {
   McpProxyOptions,
   ToolGateway,
@@ -39,13 +43,23 @@ import {
 import { McpResultInspector } from "./inspector.js";
 import { RateLimiter } from "./ratelimit.js";
 
-export class McpStdioProxy implements ToolGateway {
+/**
+ * Events:
+ * - `exit` ({ code, signal }): the downstream MCP server process exited.
+ */
+export class McpStdioProxy extends EventEmitter implements ToolGateway {
   private options: McpProxyOptions;
   private childProcess: ChildProcess | null = null;
   private running = false;
   private clientParser = new JsonRpcStreamParser();
   private downstreamParser = new JsonRpcStreamParser();
   private rateLimiter: RateLimiter;
+  /** Client request id (JSON-encoded) -> approval id, while waiting on a human. */
+  private pendingApprovalByRequest = new Map<string, string>();
+  /** tools/call and resources/read requests currently being handled. */
+  private inFlightClientRequests = new Set<string>();
+  /** In-flight requests the client cancelled: their responses are dropped. */
+  private cancelledClientRequests = new Set<string>();
 
   private pendingClientRequests = new Map<
     string | number,
@@ -62,6 +76,7 @@ export class McpStdioProxy implements ToolGateway {
   >();
 
   constructor(options: McpProxyOptions) {
+    super();
     this.options = {
       agentId: "mcp-client",
       agentName: "MCP Client Agent",
@@ -72,6 +87,45 @@ export class McpStdioProxy implements ToolGateway {
       ...options,
     };
     this.rateLimiter = new RateLimiter(this.options.rateLimitPerMinute || 120);
+  }
+
+  /**
+   * Records an action.blocked event for a post-approval revalidation failure and
+   * returns the MCP tool error, so every approved action has a recorded outcome.
+   */
+  private async blockAfterApproval(
+    request: JsonRpcRequest,
+    actionId: string,
+    canonical: { kind: string; category: string; params: Record<string, any> },
+    risk: any,
+    matchedPolicies: string[],
+    reason: string,
+  ): Promise<JsonRpcResponse> {
+    const ev: ActionBlockedEvent = {
+      id: this.generateId("evt"),
+      sequence: this.options.repository.getNextSequence(this.options.sessionId),
+      sessionId: this.options.sessionId,
+      agentId: this.options.agentId || "mcp-client",
+      timestamp: Date.now(),
+      type: "action.blocked",
+      actionId,
+      kind: canonical.kind as any,
+      category: canonical.category as any,
+      params: canonical.params,
+      reason,
+      risk,
+      policy: {
+        decision: "DENY",
+        matchedPolicies: ["post-approval-revalidation", ...matchedPolicies],
+        reason,
+      },
+    };
+    await this.options.eventSink.emit(ev);
+    return {
+      jsonrpc: "2.0",
+      id: request.id,
+      result: { isError: true, content: [{ type: "text", text: reason }] },
+    };
   }
 
   private generateId(prefix: string): string {
@@ -128,6 +182,21 @@ export class McpStdioProxy implements ToolGateway {
     // 1. Listen for data from Client (stdin) -> clientParser
     this.options.clientInputStream?.on("data", (chunk) => {
       this.clientParser.write(chunk);
+    });
+
+    // MCP stdio shutdown: when the client closes our stdin, close the server's
+    // stdin so it can exit cleanly, then force-stop if it does not.
+    this.options.clientInputStream?.once("end", () => {
+      const proc = this.childProcess;
+      if (!proc) return;
+      try {
+        proc.stdin?.end();
+      } catch {}
+      const forceTimer = setTimeout(() => {
+        this.stop().catch(() => {});
+      }, 2000);
+      forceTimer.unref?.();
+      proc.once("exit", () => clearTimeout(forceTimer));
     });
 
     this.clientParser.on("message", (msg: JsonRpcMessage) => {
@@ -189,6 +258,7 @@ export class McpStdioProxy implements ToolGateway {
         );
       }
       this.pendingClientRequests.clear();
+      this.emit("exit", { code, signal });
     });
 
     this.childProcess.on("error", (err) => {
@@ -278,7 +348,7 @@ export class McpStdioProxy implements ToolGateway {
       const responses: JsonRpcResponse[] = [];
       for (const item of msg) {
         const res = await this.handleSingleClientMessage(item);
-        if (res) {
+        if (res && !this.consumeCancelledResponse(res)) {
           responses.push(res);
         }
       }
@@ -290,8 +360,57 @@ export class McpStdioProxy implements ToolGateway {
 
     // 2. Single JSON-RPC message handling
     const res = await this.handleSingleClientMessage(msg);
-    if (res) {
+    if (res && !this.consumeCancelledResponse(res)) {
       this.sendToClient(res);
+    }
+  }
+
+  private requestKey(id: unknown): string {
+    return JSON.stringify(id ?? null);
+  }
+
+  /**
+   * MCP: after `notifications/cancelled`, the receiver should not send a
+   * response for that request. Returns true when `res` must be dropped.
+   */
+  private consumeCancelledResponse(res: JsonRpcResponse): boolean {
+    const key = this.requestKey((res as any).id);
+    this.inFlightClientRequests.delete(key);
+    return this.cancelledClientRequests.delete(key);
+  }
+
+  /**
+   * Handles `notifications/cancelled` from the client. If the request is
+   * waiting for human approval, the approval is resolved as denied so the
+   * action can never execute after the client has given up on it (for
+   * example when the client's request timeout fires before the operator
+   * answers).
+   */
+  private handleClientCancellation(requestId: unknown): void {
+    const key = this.requestKey(requestId);
+    if (!this.inFlightClientRequests.has(key)) return;
+    this.cancelledClientRequests.add(key);
+    const approvalId = this.pendingApprovalByRequest.get(key);
+    if (approvalId && this.options.approvalManager) {
+      this.log(
+        pc.yellow(
+          `[Gateway] Client cancelled request ${key} while awaiting approval ${approvalId}; denying it.`,
+        ),
+      );
+      this.options.approvalManager.resolve(approvalId, "denied", "client-cancelled");
+    }
+  }
+
+  private async waitForApprovalOrCancellation(
+    requestId: unknown,
+    approvalId: string,
+  ): Promise<{ decision: "approved" | "denied" | "expired"; resolvedBy?: string }> {
+    const key = this.requestKey(requestId);
+    this.pendingApprovalByRequest.set(key, approvalId);
+    try {
+      return await this.options.approvalManager!.waitForResolution(approvalId);
+    } finally {
+      this.pendingApprovalByRequest.delete(key);
     }
   }
 
@@ -306,8 +425,16 @@ export class McpStdioProxy implements ToolGateway {
       );
     }
 
+    if (msg.method === "notifications/cancelled") {
+      this.handleClientCancellation(msg.params?.requestId);
+      // Fall through: the notification is still forwarded downstream.
+    }
+
     // Rate Limiting for actionable requests (tools/call, resources/read)
     if (msg.method === "tools/call" || msg.method === "resources/read") {
+      if (msg.id !== undefined && msg.id !== null) {
+        this.inFlightClientRequests.add(this.requestKey(msg.id));
+      }
       if (!this.rateLimiter.isAllowed(this.options.sessionId)) {
         this.log(
           pc.yellow(
@@ -457,6 +584,31 @@ export class McpStdioProxy implements ToolGateway {
     }
     const serialized = serializeJsonRpc(msg as any, false);
     this.options.clientOutputStream.write(serialized);
+  }
+
+  /**
+   * Checks workspace containment for every target path and collects the policy
+   * path aliases (decoded / resolved / symlink-resolved forms) for all of them.
+   * An empty path on a file action is treated as outside (fail-closed).
+   */
+  private checkTargetPaths(
+    extracted: string[] | undefined,
+    primaryPath: unknown,
+  ): { isOutsideWorkspace: boolean; targetPaths: string[] } {
+    const paths = new Set<string>(extracted || []);
+    if (typeof primaryPath === "string") paths.add(primaryPath);
+
+    let isOutsideWorkspace = false;
+    const aliases = new Set<string>();
+    for (const p of paths) {
+      if (resolveSafeWorkspacePath(p, this.options.workspaceRoot).isOutsideWorkspace) {
+        isOutsideWorkspace = true;
+      }
+      for (const alias of computePolicyPathAliases(p, this.options.workspaceRoot)) {
+        aliases.add(alias);
+      }
+    }
+    return { isOutsideWorkspace, targetPaths: Array.from(aliases) };
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -651,14 +803,12 @@ export class McpStdioProxy implements ToolGateway {
 
     // 4. Deterministic Risk Assessment & Workspace Boundary Check
     // 4. Deterministic Risk Assessment & Workspace Boundary Check & Rug-Pull Check
-    let isOutsideWorkspace = false;
-    if (canonical.params && typeof canonical.params.path === "string") {
-      const pathCheck = resolveSafeWorkspacePath(
-        canonical.params.path,
-        this.options.workspaceRoot,
-      );
-      isOutsideWorkspace = pathCheck.isOutsideWorkspace;
-    }
+    // Contain EVERY path-like argument (e.g. move_file.source AND .destination,
+    // read_multiple_files.paths[]), and give the policy engine every alias.
+    const { isOutsideWorkspace, targetPaths } = this.checkTargetPaths(
+      canonical.targetPaths,
+      canonical.params?.path,
+    );
 
     const source = `mcp:${this.options.serverName || this.options.command}`;
     const isToolMutated = this.options.repository.isToolMutated(
@@ -680,6 +830,7 @@ export class McpStdioProxy implements ToolGateway {
         category: canonical.category,
         params: canonical.params,
         risk,
+        targetPaths,
       },
       {
         workspaceRoot: this.options.workspaceRoot,
@@ -796,8 +947,10 @@ export class McpStdioProxy implements ToolGateway {
       }
 
       const approvalId = this.generateId("app");
+      // Bind the approval to the revision this decision was made under (not a
+      // later read, which could already reflect a concurrent policy change).
       const initialPolicyVersion =
-        this.options.policyEngine.getVersion?.() ?? 1;
+        policyEval.policyVersion ?? this.options.policyEngine.getVersion?.() ?? 1;
       const timeoutMs = this.options.policyEngine.getTimeoutMs?.() ?? 300000;
       const expiresAt = Date.now() + timeoutMs;
       const actionContextHash = computeActionContextHash({
@@ -847,8 +1000,10 @@ export class McpStdioProxy implements ToolGateway {
       await this.options.eventSink.emit(requestedEv);
 
       await this.options.approvalManager.createApproval(approvalReq);
-      const resolution =
-        await this.options.approvalManager.waitForResolution(approvalId);
+      const resolution = await this.waitForApprovalOrCancellation(
+        request.id,
+        approvalId,
+      );
 
       const resolvedEv: ApprovalResolvedEvent = {
         id: this.generateId("evt"),
@@ -883,7 +1038,9 @@ export class McpStdioProxy implements ToolGateway {
           reason:
             resolution.decision === "expired"
               ? "Approval request timed out"
-              : "Approval denied by operator",
+              : resolution.resolvedBy === "client-cancelled"
+                ? "Request cancelled by the MCP client before approval"
+                : "Approval denied by operator",
           risk,
         };
         await this.options.eventSink.emit(blockedEv);
@@ -905,19 +1062,8 @@ export class McpStdioProxy implements ToolGateway {
 
       // POST-APPROVAL COMPREHENSIVE SECURITY REVALIDATION
       if (Date.now() > expiresAt) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: "Execution blocked: Approval request expired prior to execution",
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          "Execution blocked: Approval request expired prior to execution");
       }
 
       if (this.options.repository.isKillSwitchActive(this.options.sessionId)) {
@@ -973,37 +1119,15 @@ export class McpStdioProxy implements ToolGateway {
       }
 
       if (this.options.repository.isSourceQuarantined(sourceId)) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: `Execution blocked: Source '${sourceId}' was quarantined prior to execution`,
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          `Execution blocked: Source '${sourceId}' was quarantined prior to execution`);
       }
 
       const currentPolicyVersion =
         this.options.policyEngine.getVersion?.() ?? 1;
       if (currentPolicyVersion !== initialPolicyVersion) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: `Execution blocked: Policy version changed (v${initialPolicyVersion} -> v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`,
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          `Execution blocked: Policy version changed (v${initialPolicyVersion} -> v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`);
       }
 
       const recomputedHash = computeActionContextHash({
@@ -1015,19 +1139,8 @@ export class McpStdioProxy implements ToolGateway {
         riskScore: risk.score,
       });
       if (recomputedHash !== actionContextHash) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: "Security Violation: Action context hash mismatch between approval and execution",
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          "Security Violation: Action context hash mismatch between approval and execution");
       }
     }
 
@@ -1365,6 +1478,7 @@ export class McpStdioProxy implements ToolGateway {
       source: actionSource,
       rawToolName: "resources/read",
       rawParams,
+      targetPaths: filePath ? [filePath] : [],
     };
 
     // 1. Authoritative Kill Switch Check
@@ -1520,15 +1634,10 @@ export class McpStdioProxy implements ToolGateway {
       }
     }
 
-    // 3. Workspace Boundary Check
-    let isOutsideWorkspace = false;
-    if (filePath) {
-      const pathCheck = resolveSafeWorkspacePath(
-        filePath,
-        this.options.workspaceRoot,
-      );
-      isOutsideWorkspace = pathCheck.isOutsideWorkspace;
-    }
+    // 3. Workspace Boundary Check (and policy path aliases)
+    const { isOutsideWorkspace, targetPaths } = filePath
+      ? this.checkTargetPaths([filePath], filePath)
+      : { isOutsideWorkspace: false, targetPaths: [] as string[] };
 
     // 4. Deterministic Risk Assessment
     const riskAnalyzer = this.options.riskAnalyzer || new RiskAnalyzer();
@@ -1543,6 +1652,7 @@ export class McpStdioProxy implements ToolGateway {
         category: canonical.category,
         params: canonical.params,
         risk,
+        targetPaths,
       },
       {
         workspaceRoot: this.options.workspaceRoot,
@@ -1657,8 +1767,10 @@ export class McpStdioProxy implements ToolGateway {
       }
 
       const approvalId = this.generateId("app");
+      // Bind the approval to the revision this decision was made under (not a
+      // later read, which could already reflect a concurrent policy change).
       const initialPolicyVersion =
-        this.options.policyEngine.getVersion?.() ?? 1;
+        policyEval.policyVersion ?? this.options.policyEngine.getVersion?.() ?? 1;
       const timeoutMs = this.options.policyEngine.getTimeoutMs?.() ?? 300000;
       const expiresAt = Date.now() + timeoutMs;
       const actionContextHash = computeActionContextHash({
@@ -1708,8 +1820,10 @@ export class McpStdioProxy implements ToolGateway {
       await this.options.eventSink.emit(requestedEv);
 
       await this.options.approvalManager.createApproval(approvalReq);
-      const resolution =
-        await this.options.approvalManager.waitForResolution(approvalId);
+      const resolution = await this.waitForApprovalOrCancellation(
+        request.id,
+        approvalId,
+      );
 
       const resolvedEv: ApprovalResolvedEvent = {
         id: this.generateId("evt"),
@@ -1744,7 +1858,9 @@ export class McpStdioProxy implements ToolGateway {
           reason:
             resolution.decision === "expired"
               ? "Approval request timed out"
-              : "Approval denied by operator",
+              : resolution.resolvedBy === "client-cancelled"
+                ? "Request cancelled by the MCP client before approval"
+                : "Approval denied by operator",
           risk,
         };
         await this.options.eventSink.emit(blockedEv);
@@ -1766,19 +1882,8 @@ export class McpStdioProxy implements ToolGateway {
 
       // POST-APPROVAL COMPREHENSIVE SECURITY REVALIDATION
       if (Date.now() > expiresAt) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: "Execution blocked: Approval request expired prior to execution",
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          "Execution blocked: Approval request expired prior to execution");
       }
 
       if (this.options.repository.isKillSwitchActive(this.options.sessionId)) {
@@ -1834,37 +1939,15 @@ export class McpStdioProxy implements ToolGateway {
       }
 
       if (this.options.repository.isSourceQuarantined(sourceId)) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: `Execution blocked: Source '${sourceId}' was quarantined prior to execution`,
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          `Execution blocked: Source '${sourceId}' was quarantined prior to execution`);
       }
 
       const currentPolicyVersion =
         this.options.policyEngine.getVersion?.() ?? 1;
       if (currentPolicyVersion !== initialPolicyVersion) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: `Execution blocked: Policy version changed (v${initialPolicyVersion} -> v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`,
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          `Execution blocked: Policy version changed (v${initialPolicyVersion} -> v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`);
       }
 
       const recomputedHash = computeActionContextHash({
@@ -1876,19 +1959,8 @@ export class McpStdioProxy implements ToolGateway {
         riskScore: risk.score,
       });
       if (recomputedHash !== actionContextHash) {
-        return {
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: "Security Violation: Action context hash mismatch between approval and execution",
-              },
-            ],
-          },
-        };
+        return this.blockAfterApproval(request, actionId, canonical, risk, policyEval.matchedPolicies,
+          "Security Violation: Action context hash mismatch between approval and execution");
       }
     }
 

@@ -1,4 +1,4 @@
-# Agent Monitor Threat Model (V4.1.0)
+# Agent Monitor Threat Model
 
 This document establishes the formal threat model for **Agent Monitor**, detailing trust boundaries, actor capabilities, threat classifications (STRIDE), attack vectors, and implemented security mitigations across all components.
 
@@ -18,7 +18,7 @@ Agent Monitor sits directly between autonomous AI agents (or MCP clients) and th
                            │ Tool Call Intent / Protocol Messages
                            ▼
 ══════════════════════════════════════════════════════════
- TRUST BOUNDARY: AGENT MONITOR CONTROL PLANE (V4.1.0)
+ TRUST BOUNDARY: AGENT MONITOR CONTROL PLANE
  - ActionInterceptor (@agent-monitor/agent)
  - McpStdioProxy (@agent-monitor/gateway)
  - SQLite WAL Persistence (@agent-monitor/server)
@@ -52,7 +52,7 @@ Agent Monitor sits directly between autonomous AI agents (or MCP clients) and th
 
 ## 2. Threat Classification Matrix (STRIDE)
 
-| Threat Category | Potential Attack Vector | Impact | Implemented Mitigation (V4.1.0) |
+| Threat Category | Potential Attack Vector | Impact | Implemented Mitigation |
 |---|---|---|---|
 | **Spoofing** | Compromised MCP server impersonating another tool or renaming itself dynamically. | High | Cryptographic tool schema fingerprints (`computeToolSchemaFingerprint`) and source isolation (`computeSourceFingerprint`). Unverified mutations force status to `UNTRUSTED` with `retrustRequired: true`. |
 | **Tampering** | Direct SQLite modification of event history or approval records to hide malicious activity. | Critical | SHA-256 cryptographic hash chaining (`prevHash` -> `hash`) with deterministic recursive canonicalization (`canonicalizeJson`) and genesis sequence enforcement (`verifyEventChain`). |

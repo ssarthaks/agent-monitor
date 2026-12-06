@@ -1,4 +1,4 @@
-# Web Control Plane & DevTools Dashboard (V4.1.0)
+# Web Control Plane & DevTools Dashboard
 
 Agent Monitor embeds a production-grade control plane and security operations dashboard built with Next.js 15, styled in an **Alabaster, Ink, and Burnt Terra Cotta** design system.
 
@@ -17,6 +17,18 @@ agent-monitor run --task "..." --keep-alive
 ```
 
 Visit: **`http://localhost:4040`**
+
+### Pairing (since v5.0.0)
+
+The API requires authentication. The first time a browser opens the dashboard, it shows a pairing prompt. Enter the code printed by `agent-monitor server` (interactive terminals only), or get one from another terminal:
+
+```bash
+agent-monitor auth pair            # add --port <n> if the server is not on 4040
+```
+
+Codes are single use and expire after 10 minutes. Pairing gives the browser an HttpOnly session cookie (7 days, or 24 hours idle) and a CSRF token kept in that origin's `localStorage`; the API token itself never reaches the browser. `agent-monitor auth rotate` signs out every paired browser. The demo sessions still work without pairing.
+
+Approving a request that was made before a policy change fails with "The policy changed…": the request is resolved as denied, and the agent must ask again under the current policy.
 
 ---
 

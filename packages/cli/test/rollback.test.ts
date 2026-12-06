@@ -10,7 +10,7 @@ import {
   rollbackGitSnapshot,
 } from "../src/git-snapshot.js";
 
-describe("Git Time Machine & Workspace Rollback (v5.0.0)", () => {
+describe("Git Time Machine & Workspace Rollback", () => {
   let tmpDir: string;
 
   beforeEach(() => {

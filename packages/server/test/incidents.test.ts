@@ -4,6 +4,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { AgentSession, ActionBlockedEvent } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
   let db: any;
@@ -16,7 +17,7 @@ describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     eventBus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       host: "127.0.0.1",
       repository: repo,
@@ -114,7 +115,7 @@ describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
       risk: { level: "CRITICAL", score: 95, flags: [] },
     };
 
-    const res = await fetch(`${serverUrl}/sessions/ses_inc_01/events`, {
+    const res = await authFetch(`${serverUrl}/sessions/ses_inc_01/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(leakEvent),
@@ -131,7 +132,7 @@ describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
 
   it("exposes incident lifecycle and filtering over REST API", async () => {
     // Create manual incident via API
-    const resCreate = await fetch(`${serverUrl}/incidents`, {
+    const resCreate = await authFetch(`${serverUrl}/incidents`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -147,7 +148,7 @@ describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
     const incId = dataCreate.incident.id;
 
     // PATCH /incidents/:id to update status
-    const resUpdate = await fetch(`${serverUrl}/incidents/${incId}`, {
+    const resUpdate = await authFetch(`${serverUrl}/incidents/${incId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -160,7 +161,7 @@ describe("Security Incidents Model & Automatic Creation (Phase 3 & 4)", () => {
     expect(dataUpdate.incident.status).toBe("INVESTIGATING");
 
     // GET /incidents
-    const resList = await fetch(`${serverUrl}/incidents?status=INVESTIGATING`);
+    const resList = await authFetch(`${serverUrl}/incidents?status=INVESTIGATING`);
     expect(resList.status).toBe(200);
     const dataList = await resList.json();
     expect(dataList.incidents.length).toBe(1);

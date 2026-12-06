@@ -1,5 +1,24 @@
+import os from "node:os";
 import path from "node:path";
 import { PolicyRule, PolicyActionContext, EvaluatedAction } from "./types.js";
+import { unwrapCommandOnce, dequoteShellWords } from "./command.js";
+
+/**
+ * How a pattern is matched against the different representations of a target.
+ *
+ * - `restrictive` (DENY / ASK rules): the rule matches if ANY representation matches
+ *   (the literal string, an unwrapped command, a decoded or symlink-resolved path).
+ * - `permissive` (ALLOW rules): the rule matches only the literal command, and a path
+ *   rule must match EVERY representation of the target.
+ *
+ * This asymmetry means an alias (wrapper, encoding, symlink) can only make a
+ * decision stricter, never more permissive.
+ */
+export type RuleMatchMode = "restrictive" | "permissive";
+
+export function ruleMatchMode(rule: PolicyRule): RuleMatchMode {
+  return rule.decision === "ALLOW" ? "permissive" : "restrictive";
+}
 
 // Calculates deterministic, additive specificity for a PolicyRule.
 // Specificity is the sum of applicable dimensions:
@@ -21,60 +40,77 @@ import { PolicyRule, PolicyActionContext, EvaluatedAction } from "./types.js";
 // 4. Context Dimension:
 //    - Targeted agent or risk score condition = +10
 export function calculateRuleSpecificity(rule: PolicyRule): number {
+  return explainRuleSpecificity(rule).score;
+}
+
+/**
+ * Returns the specificity score of a rule together with the contribution of each dimension.
+ * `calculateRuleSpecificity` is derived from this, so explanations always agree with evaluation.
+ */
+export function explainRuleSpecificity(rule: PolicyRule): {
+  score: number;
+  parts: string[];
+} {
   let score = 0;
+  const parts: string[] = [];
+  const add = (points: number, label: string) => {
+    score += points;
+    parts.push(`+${points} ${label}`);
+  };
 
   // 1. Action Dimension
   if (rule.action && rule.action !== "*") {
     if (rule.action.endsWith(".*")) {
-      score += 10;
+      add(10, `action category '${rule.action}'`);
     } else {
-      score += 20;
+      add(20, `exact action '${rule.action}'`);
     }
   }
 
   // 2. Path Dimension
   if (rule.id === "deny-outside-workspace") {
-    score += 50; // Workspace boundary rule
+    add(50, "workspace boundary rule");
   } else if (rule.id === "ask-mutated-tools") {
-    score += 45; // Dynamic tool rug-pull protection rule
+    add(45, "tool rug-pull protection rule");
   } else if (rule.path) {
     if (!rule.path.includes("*") && !rule.path.includes("?")) {
-      score += 50; // Exact path match
+      add(50, `exact path '${rule.path}'`);
     } else if (
       rule.path === "**/*" ||
       rule.path === "*" ||
       rule.path === "**"
     ) {
-      score += 10; // Broad wildcard
+      add(10, `broad path glob '${rule.path}'`);
     } else {
-      score += 30; // Specific glob pattern
+      add(30, `path glob '${rule.path}'`);
     }
   }
 
   // 3. Command Dimension
   if (rule.command) {
     if (!rule.command.includes("*") && !rule.command.includes("?")) {
-      score += 50; // Exact command match
+      add(50, `exact command '${rule.command}'`);
     } else if (rule.command === "*") {
-      score += 10; // Universal command match
+      add(10, "any command '*'");
     } else {
       const tokens = rule.command.trim().split(/\s+/);
       if (tokens.length >= 3 || (tokens.length === 2 && tokens[1] !== "*")) {
-        score += 40; // Subcommand glob (e.g. 'git push *', 'rm -rf *')
+        add(40, `sub-command pattern '${rule.command}'`);
       } else {
-        score += 20; // Base command glob (e.g. 'git *', 'npm *')
+        add(20, `base command pattern '${rule.command}'`);
       }
     }
   }
 
   // 4. Context Dimension
-  if (rule.agentId) score += 10;
-  if (rule.maxRiskScore !== undefined) score += 10;
-  if (rule.when?.priorSensitiveRead) score += 15;
-  if (rule.when?.priorWorkspaceWrite) score += 10;
-  if (rule.when?.source) score += 10;
+  if (rule.agentId) add(10, `agent '${rule.agentId}'`);
+  if (rule.maxRiskScore !== undefined)
+    add(10, `risk threshold ${rule.maxRiskScore}`);
+  if (rule.when?.priorSensitiveRead) add(15, "after a sensitive read");
+  if (rule.when?.priorWorkspaceWrite) add(10, "after a workspace write");
+  if (rule.when?.source) add(10, `source '${rule.when.source}'`);
 
-  return score;
+  return { score, parts };
 }
 
 // Converts a glob pattern to a standard regular expression with accurate recursive wildcard support.
@@ -133,30 +169,29 @@ export function matchActionKind(
 
 /**
  * Matches a target path against a glob pattern.
+ *
+ * `~/` patterns are expanded to the current user's home directory. In
+ * `restrictive` mode (the default, used for DENY/ASK rules) a `~/<dir>/...`
+ * pattern additionally matches any path that contains a `<dir>` segment, so a
+ * protected directory is still recognized when it is addressed relative to a
+ * workspace or through a literal `~`.
  */
 export function matchPath(
   pattern: string | undefined,
   targetPath: string,
   workspaceRoot: string,
+  mode: RuleMatchMode = "restrictive",
 ): boolean {
   if (!pattern || pattern === "*") return true;
   if (!targetPath) return false;
 
   const normalizedPattern = pattern.replace(/\\/g, "/");
-  const normalizedTarget = targetPath.replace(/\\/g, "/");
+  const normalizedTarget = targetPath.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
 
   // Exact file name match without directory or wildcards (e.g. 'credentials.json' matches 'src/credentials.json')
   if (!normalizedPattern.includes("/") && !normalizedPattern.includes("*")) {
     const basename = path.basename(normalizedTarget);
     return basename.toLowerCase() === normalizedPattern.toLowerCase();
-  }
-
-  // Handle Home directory patterns (e.g. ~/.ssh/**)
-  if (normalizedPattern.startsWith("~")) {
-    const patternSub = normalizedPattern.replace(/^~[/\\]?/, "");
-    if (normalizedTarget.includes(patternSub) || targetPath.includes(".ssh")) {
-      return true;
-    }
   }
 
   // Exclude non-secret example/template/sample files from .env secret matching
@@ -169,6 +204,34 @@ export function matchPath(
     ) {
       return false;
     }
+  }
+
+  // Home directory patterns (e.g. ~/.ssh/**)
+  if (/^~(\/|$)/.test(normalizedPattern)) {
+    const patternSub = normalizedPattern.replace(/^~\/?/, "");
+    const home = os.homedir().replace(/\\/g, "/").replace(/\/$/, "");
+    const homeRegex = globToRegex(patternSub ? `${home}/${patternSub}` : home);
+    if (homeRegex.test(normalizedTarget)) return true;
+    const literalRegex = globToRegex(normalizedPattern);
+    if (literalRegex.test(normalizedTarget)) return true;
+
+    if (mode === "restrictive" && patternSub) {
+      // Literal directory prefix before the first glob token, e.g. ".ssh" for "~/.ssh/**".
+      const literal = patternSub.split(/[*?]/)[0].replace(/\/+$/, "");
+      if (literal) {
+        const lowerTarget = normalizedTarget.toLowerCase();
+        const lowerLiteral = literal.toLowerCase();
+        if (
+          lowerTarget === lowerLiteral ||
+          lowerTarget.startsWith(`${lowerLiteral}/`) ||
+          lowerTarget.endsWith(`/${lowerLiteral}`) ||
+          lowerTarget.includes(`/${lowerLiteral}/`)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   const regex = globToRegex(normalizedPattern);
@@ -191,27 +254,16 @@ export function matchPath(
 
 /**
  * Normalizes a shell command string by stripping common execution wrappers
- * (sudo, doas, env, sh -c, bash -c) and standardizing whitespace and rm flag permutations.
+ * (sudo, doas, env, VAR=value, command, exec, nohup, time, sh -c, bash -c) and
+ * standardizing whitespace and rm flag permutations.
  */
 export function normalizeCommand(cmd: string): string {
   let current = cmd.trim();
-  // Unwrap execution prefixes iteratively
-  while (true) {
-    const sudoMatch = current.match(
-      /^(?:sudo|doas|env(?:\s+-[a-zA-Z0-9_-]+)*)\s+(.*)$/i,
-    );
-    if (sudoMatch) {
-      current = sudoMatch[1].trim();
-      continue;
-    }
-    const shellMatch = current.match(
-      /^(?:(?:ba|z)?sh|dash)\s+-c\s+["'](.*?)["']$/i,
-    );
-    if (shellMatch) {
-      current = shellMatch[1].trim();
-      continue;
-    }
-    break;
+  // Unwrap execution prefixes iteratively (bounded)
+  for (let i = 0; i < 8; i++) {
+    const next = unwrapCommandOnce(current);
+    if (next === null || next === current) break;
+    current = next;
   }
 
   // Collapse multiple whitespace
@@ -227,34 +279,68 @@ export function normalizeCommand(cmd: string): string {
 }
 
 /**
+ * Returns the command representations a rule is matched against.
+ * Permissive (ALLOW) rules only ever see the literal command.
+ */
+// Candidate generation is pure and is otherwise repeated for every rule of
+// every evaluation; a small bounded memo keeps evaluation cost flat.
+const CANDIDATE_CACHE_LIMIT = 512;
+const restrictiveCandidateCache = new Map<string, string[]>();
+
+export function commandMatchCandidates(
+  command: string,
+  mode: RuleMatchMode = "restrictive",
+): string[] {
+  const literal = command.trim().replace(/\s+/g, " ");
+  if (mode === "permissive") return [literal];
+
+  const cached = restrictiveCandidateCache.get(command);
+  if (cached) return cached;
+  const candidates = computeRestrictiveCandidates(command, literal);
+  if (restrictiveCandidateCache.size >= CANDIDATE_CACHE_LIMIT) {
+    restrictiveCandidateCache.clear();
+  }
+  restrictiveCandidateCache.set(command, candidates);
+  return candidates;
+}
+
+function computeRestrictiveCandidates(command: string, literal: string): string[] {
+  // `/usr/bin/git push` -> `git push`
+  const basename = (c: string) => c.replace(/^(?:[^\s'"]*[/\\])([^\s/\\]+)/, "$1");
+  const normalized = normalizeCommand(command);
+  // `r''m -rf ~` -> `rm -rf ~`: quoting that only splices words is removed by the shell.
+  const dequoted = normalizeCommand(dequoteShellWords(command));
+  return Array.from(
+    new Set([literal, normalized, basename(normalized), dequoted, basename(dequoted)]),
+  );
+}
+
+/**
  * Matches a shell command string against a command pattern (e.g. 'git push origin main' matches 'git push *').
  */
 export function matchCommand(
   pattern: string | undefined,
   command: string,
+  mode: RuleMatchMode = "restrictive",
 ): boolean {
   if (!pattern || pattern === "*") return true;
   if (!command) return false;
 
   const trimmedPattern = pattern.trim().replace(/\s+/g, " ");
-  const trimmedCommand = command.trim().replace(/\s+/g, " ");
-  const normalizedCommand = normalizeCommand(command);
+  const candidates = commandMatchCandidates(command, mode);
 
   // Exact match
-  if (trimmedPattern === trimmedCommand || trimmedPattern === normalizedCommand)
-    return true;
+  if (candidates.includes(trimmedPattern)) return true;
 
   // Command prefix glob (e.g. 'git push *' or 'git *')
   if (trimmedPattern.endsWith("*")) {
-    const prefix = trimmedPattern.slice(0, -1).trim();
-    if (
-      trimmedCommand === prefix ||
-      trimmedCommand.startsWith(`${prefix} `) ||
-      trimmedCommand.startsWith(prefix) ||
-      normalizedCommand === prefix ||
-      normalizedCommand.startsWith(`${prefix} `) ||
-      normalizedCommand.startsWith(prefix)
-    ) {
+    const body = trimmedPattern.slice(0, -1);
+    const prefix = body.trim();
+    // Permissive rules respect the token boundary in 'npm run *' (no match for 'npm runaway').
+    const matchesPrefix = (c: string) =>
+      c === prefix ||
+      (mode === "permissive" ? c.startsWith(body) : c.startsWith(prefix));
+    if (candidates.some(matchesPrefix)) {
       return true;
     }
   }
@@ -269,7 +355,7 @@ export function matchCommand(
     "$";
 
   const rx = new RegExp(regexStr, "i");
-  return rx.test(trimmedCommand) || rx.test(normalizedCommand);
+  return candidates.some((c) => rx.test(c));
 }
 
 /**
@@ -298,8 +384,16 @@ export function matchesRule(
   // 1. Action Kind Match
   const kindStr = String(action.kind);
   if (!matchActionKind(rule.action, kindStr)) {
-    // If rule matches file.* and action category is file, allow match
+    // Category-level aliases: 'file.*' covers any file-category tool, and
+    // 'process.exec' rules cover any process-category tool that carries a command
+    // (e.g. MCP shell tools normalized as 'process.custom.<tool>').
     if (rule.action === "file.*" && action.category === "file") {
+      // match accepted
+    } else if (
+      rule.action === "process.exec" &&
+      action.category === "process" &&
+      typeof action.params?.command === "string"
+    ) {
       // match accepted
     } else {
       return false;
@@ -316,21 +410,26 @@ export function matchesRule(
     return Boolean(context.isOutsideWorkspace);
   }
 
+  const mode = ruleMatchMode(rule);
+
   // 4. Path Pattern Match (for file actions)
+  // Restrictive rules match if ANY representation of ANY target path matches;
+  // ALLOW rules must match EVERY representation (see RuleMatchMode).
   if (rule.path) {
-    const targetPath = String(action.params.path || "");
-    if (
-      !targetPath ||
-      !matchPath(rule.path, targetPath, context.workspaceRoot)
-    ) {
-      return false;
-    }
+    const candidates = collectPathCandidates(action);
+    if (candidates.length === 0) return false;
+    const test = (p: string) =>
+      matchPath(rule.path, p, context.workspaceRoot, mode);
+    const pathMatched =
+      mode === "restrictive" ? candidates.some(test) : candidates.every(test);
+    if (!pathMatched) return false;
   }
 
   // 5. Command Pattern Match (for process.exec actions)
   if (rule.command) {
-    const targetCmd = String(action.params.command || "");
-    if (!targetCmd || !matchCommand(rule.command, targetCmd)) {
+    const targetCmd =
+      typeof action.params.command === "string" ? action.params.command : "";
+    if (!targetCmd || !matchCommand(rule.command, targetCmd, mode)) {
       return false;
     }
   }
@@ -364,4 +463,22 @@ export function matchesRule(
   }
 
   return true;
+}
+
+/**
+ * All path representations a path rule is evaluated against:
+ * `action.targetPaths` when the caller supplied them (decoded, resolved and
+ * symlink-resolved forms of every path argument), otherwise `params.path`.
+ */
+export function collectPathCandidates(action: EvaluatedAction): string[] {
+  const out = new Set<string>();
+  if (Array.isArray(action.targetPaths)) {
+    for (const p of action.targetPaths) {
+      if (typeof p === "string" && p) out.add(p);
+    }
+  }
+  if (typeof action.params?.path === "string" && action.params.path) {
+    out.add(action.params.path);
+  }
+  return Array.from(out);
 }

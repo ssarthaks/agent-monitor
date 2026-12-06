@@ -5,7 +5,13 @@ import {
   createDatabase,
   checkDatabaseHealth,
   DatabaseHealthInfo,
+  PolicyDrift,
+  PolicyStore,
+  SessionRepository,
+  TokenFileStatus,
+  inspectAuthToken,
 } from "@agent-monitor/server";
+import { locateDatabasePath } from "../storage.js";
 
 export interface HealthCommandOptions {
   workspace?: string;
@@ -18,19 +24,29 @@ export async function runHealthCommand(
   options: HealthCommandOptions = {},
 ): Promise<void> {
   const workspaceRoot = path.resolve(options.workspace || process.cwd());
-  const dbPath = options.db
-    ? path.resolve(options.db)
-    : path.join(workspaceRoot, ".agent-monitor", "data.db");
+  const dbPath = locateDatabasePath(workspaceRoot, { db: options.db });
   const serverPort = options.port || 4040;
 
   let dbHealth: DatabaseHealthInfo | null = null;
   let serverHealth: any = null;
+  let policy: { revision: number; versionNumber: number | null; drift: PolicyDrift } | null = null;
+  const configPath = path.join(workspaceRoot, "agent-monitor.config.json");
 
   if (fs.existsSync(dbPath)) {
     try {
       const db = createDatabase(dbPath);
       dbHealth = checkDatabaseHealth(db);
-      db.close();
+      try {
+        const store = new PolicyStore(new SessionRepository(db));
+        const snapshot = store.snapshot();
+        policy = {
+          revision: snapshot.revision,
+          versionNumber: snapshot.version?.versionNumber ?? null,
+          drift: store.checkDrift(configPath),
+        };
+      } finally {
+        db.close();
+      }
     } catch (err: any) {
       dbHealth = {
         status: "corrupt",
@@ -56,6 +72,13 @@ export async function runHealthCommand(
     }
   } catch {}
 
+  let token: TokenFileStatus;
+  try {
+    token = inspectAuthToken();
+  } catch (err: any) {
+    token = { path: "", exists: false, valid: false, permissionsOk: false, problems: [err.message] };
+  }
+
   const overallStatus =
     dbHealth?.status === "corrupt"
       ? "unhealthy"
@@ -70,9 +93,17 @@ export async function runHealthCommand(
           status: overallStatus,
           database: dbHealth,
           server: serverHealth,
+          policy,
+          apiToken: {
+            path: token.path,
+            exists: token.exists,
+            valid: token.valid,
+            permissionsOk: token.permissionsOk,
+            problems: token.problems,
+          },
           workspace: workspaceRoot,
           timestamp: Date.now(),
-          version: "4.2.0",
+          version: "5.0.0",
         },
         null,
         2,
@@ -84,7 +115,7 @@ export async function runHealthCommand(
     return;
   }
 
-  console.log(pc.bold("\nAGENT MONITOR — Health Diagnostics (V4.2.0)\n"));
+  console.log(pc.bold("\nAGENT MONITOR — Health Diagnostics (v5.0.0)\n"));
   console.log(
     `  Overall Status:  ${
       overallStatus === "healthy"
@@ -122,6 +153,29 @@ export async function runHealthCommand(
   } else {
     console.log(`  DB Status:       ${pc.dim("Database file not found")}`);
   }
+  if (policy) {
+    console.log(
+      `  Active Policy:   ${policy.versionNumber !== null ? `v${policy.versionNumber}, ` : ""}revision ${policy.revision}`,
+    );
+    const driftLabel: Record<PolicyDrift["status"], string> = {
+      "in-sync": pc.green("matches agent-monitor.config.json"),
+      differs: pc.yellow("differs from agent-monitor.config.json"),
+      "no-config": pc.dim("no agent-monitor.config.json"),
+      "invalid-config": pc.red("agent-monitor.config.json is invalid"),
+      "no-active-policy": pc.yellow("no active policy yet"),
+    };
+    console.log(`  Policy File:     ${driftLabel[policy.drift.status]}`);
+    if (policy.drift.message) console.log(pc.dim(`                   ${policy.drift.message}`));
+  }
+  console.log(
+    `  API Token:       ${
+      !token.exists
+        ? pc.yellow("missing (created on first server start or by `agent-monitor setup`)")
+        : token.valid && token.permissionsOk
+          ? pc.green("ok")
+          : pc.red(token.problems.join("; "))
+    }`,
+  );
 
   if (serverHealth) {
     console.log(

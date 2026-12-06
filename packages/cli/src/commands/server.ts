@@ -7,11 +7,13 @@ import {
   MonitorServer,
 } from "@agent-monitor/server";
 import { resolveDatabasePath } from "../storage.js";
+import { openSharedPolicy, serverTokenSource } from "../policy-runtime.js";
 
 export interface ServerCommandOptions {
   port?: number;
   workspace?: string;
   db?: string;
+  config?: string;
 }
 
 export async function runServerCommand(
@@ -22,14 +24,26 @@ export async function runServerCommand(
   const serverPort =
     options.port || Number(process.env.AGENT_MONITOR_PORT) || 4040;
 
+  const configPath = options.config
+    ? path.resolve(options.config)
+    : path.join(workspaceRoot, "agent-monitor.config.json");
+
   const db = createDatabase(dbPath);
   const repository = new SessionRepository(db);
   const eventBus = new EventBus();
+
+  const policy = openSharedPolicy(repository, configPath, (m) => console.error(m));
+  if (!policy) {
+    db.close();
+    process.exit(1);
+  }
 
   const server = new MonitorServer({
     port: serverPort,
     repository,
     eventBus,
+    policyEngine: policy.engine,
+    auth: { tokenSource: serverTokenSource((m) => console.error(m)) },
   });
 
   const { port } = await server.start();
@@ -68,6 +82,18 @@ export async function runServerCommand(
   console.log(
     `  ${pc.bold("Sessions:")}     ${pc.yellow(sessions.length.toString())} stored session(s)`,
   );
+  console.log(
+    `  ${pc.bold("Policy:")}       revision ${policy.result.revision} (v${policy.result.versionNumber})`,
+  );
+  if (process.stdout.isTTY) {
+    // Pairing codes are short-lived and single-use; never print the API token.
+    const pairing = server.createPairingCode();
+    console.log(
+      `  ${pc.bold("Pairing code:")} ${pc.bold(pc.green(pairing.code))} ${pc.dim("(enter it in the dashboard; single use, valid 10 minutes)")}`,
+    );
+  } else {
+    console.log(`  ${pc.bold("Pairing code:")} ${pc.dim("run `agent-monitor auth pair` to get one")}`);
+  }
   console.log();
   console.log(
     pc.dim("  Listening for agent events and dashboard connections..."),

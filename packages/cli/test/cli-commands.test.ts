@@ -215,3 +215,45 @@ describe("CLI Commands & Configuration Bootstrap", () => {
     }
   });
 });
+
+describe("policy check --explain / --json", () => {
+  async function capture(fn: () => Promise<void>): Promise<string> {
+    const logs: string[] = [];
+    const originalLog = console.log;
+    console.log = (...args: any[]) => logs.push(args.join(" "));
+    try {
+      await fn();
+    } finally {
+      console.log = originalLog;
+    }
+    return logs.join("\n");
+  }
+
+  it("--json reports the same decision as enforcement, including path aliases", async () => {
+    const { runPolicyCheckCommand } = await import("../src/commands/check.js");
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), "am-check-json-"));
+    const out = await capture(() =>
+      runPolicyCheckCommand({ action: "file.read", path: "%2Eenv", workspace: ws, json: true }),
+    );
+    const parsed = JSON.parse(out);
+    expect(parsed.decision).toBe("DENY");
+    expect(parsed.targetPaths).toContain(".env");
+    expect(parsed.explanation.evaluation.rule.id).toBe("deny-env-secrets");
+  });
+
+  it("--explain shows per-command decisions for compound commands", async () => {
+    const { runPolicyCheckCommand } = await import("../src/commands/check.js");
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), "am-check-explain-"));
+    const out = await capture(() =>
+      runPolicyCheckCommand({
+        command: "npm run test && git push origin main",
+        workspace: ws,
+        explain: true,
+      }),
+    );
+    expect(out).toContain("Compound command");
+    expect(out).toContain("ask-git-push");
+    expect(out).toContain("Precedence:");
+    expect(out).toContain("Next step:");
+  });
+});
