@@ -72,7 +72,7 @@ Version 5.0.0, because the release breaks the HTTP API contract and changes how 
 
 - [x] **Policy source of truth (AM-21):** SQLite is authoritative; global revision with compare-and-set; every process reloads on change. Config file import/export with drift reporting; approvals bound to and re-checked against the revision.
 - [x] **API authentication (AM-20):** per-install token, dashboard pairing → HttpOnly session plus CSRF token, own-origin CORS, `Sec-Fetch-Site` checks, `auth status/rotate/pair`.
-- [x] **CI workflow (AM-30):** typecheck, tests and builds on Ubuntu and macOS (Node 20/22), Windows non-blocking. Not yet run.
+- [x] **CI workflow (AM-30):** typecheck, tests and builds on Ubuntu and macOS (Node 20/22), Windows non-blocking. Green on the release pull request.
 - [x] AM-31 (built-in rule override by id), AM-32 (approval bound to the evaluation's revision), AM-33 (single active policy version).
 - [x] From the independent review of these changes: AM-34 (event streams end on rotation or logout), AM-35 (CLI verifies the server before sending the token), AM-36 to AM-38 (token file creation race, directory ownership, no paths in 401 responses).
 - [x] 44 new tests (314 → 358), including multi-process tests.
@@ -83,7 +83,7 @@ Version 5.0.0, because the release breaks the HTTP API contract and changes how 
 
 | # | Item | Finding | Effort | Acceptance criteria |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **CI first run**: push, fix anything Linux-specific, then make the Ubuntu/macOS jobs a required check | AM-30 | S | Matrix green on a pull request |
+| 1 | **CI**: ~~first run~~ (green on the 5.0.0 release PR); remaining: make the Ubuntu/macOS jobs a required check | AM-30 | S | Matrix green on a pull request |
 | 2 | **Windows downstream spawn**: resolve `.cmd` and `.bat` shims explicitly (no `shell: true`); `taskkill /T /F` on timeout | AM-29 | M | Windows CI runs the proxy startup and timeout tests |
 | 3 | **Persistent MCP tool baselines** (a new migration), enforce `UNTRUSTED` by routing that source's calls to ASK, re-baseline with `mcp trust` | AM-22 | M | Changing a tool's description between two proxy runs triggers ASK and an incident (test) |
 

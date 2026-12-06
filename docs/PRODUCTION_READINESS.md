@@ -11,7 +11,7 @@
 | Use case | Ready? | Conditions |
 | :--- | :--- | :--- |
 | Individual developer on macOS, using Agent Monitor as a **guardrail, approval gate and audit trail** for a cooperative agent (one following instructions, but able to make mistakes or be steered by prompt injection) | **Yes, with documented limits** | Keep the defaults or the `dev` preset, wrap MCP servers with `setup`, and read the limits in the security assessment. |
-| Same, on Linux | **Likely**, unverified | A CI workflow for Ubuntu exists but has not run yet. |
+| Same, on Linux | **Likely**, CI-verified only | The full suite and both builds pass in CI on Ubuntu (Node 20 and 22); not yet used with a real MCP client on Linux. |
 | Windows | **No** | `npx`-based MCP servers are expected to fail to start through the proxy, and the platform is untested (AM-29). |
 | **Security boundary against a hostile agent** that has shell access as the same OS user | **No** | Same-user processes can read the API token file or write the database directly (AM-20 residual, AM-23). API authentication stops web pages and other OS users, not same-user code. Use OS-level isolation. |
 | Team or regulated deployment (shared policy, attributable approvals, audit evidence) | **Not yet** | The single source of truth (AM-21) and API authentication (AM-20) are done. Still missing: anchored audit (AM-23), attributable approver identity (the token identifies the install, not a person), a CI run, and Windows support. |
@@ -40,7 +40,7 @@ Agent Monitor is not, and does not claim to be, a complete security solution. It
 | Performance | 🟢 Good | ~0.33 ms p50 added per proxied allowed call; policy evaluation 9–38 µs | p99 ~1.7 ms from WAL checkpoints |
 | Observability | 🟨 Fair | `health --json`, `status`, `audit verify`, dashboard, `policy check --explain` | No metrics endpoint; proxy logs are unstructured text on stderr |
 | Test suite | 🟢 Good | 358 tests in 55 files, all passing (was 243 in 43), including multi-process policy tests | 13 pre-existing type errors in older test files (tests are not type-checked; sources are) |
-| CI/CD | 🟨 Configured, unverified | `.github/workflows/ci.yml`: typecheck, tests, package and dashboard builds on Ubuntu and macOS, Node 20 and 22; Windows non-blocking | Has not run yet; make it a required check after the first green run |
+| CI/CD | 🟢 Running | `.github/workflows/ci.yml`: typecheck, tests, package and dashboard builds on Ubuntu and macOS, Node 20 and 22, green on the 5.0.0 release pull request; Windows non-blocking | Make the Ubuntu/macOS jobs a required check on `main` |
 | Release integrity | 🟨 Fair | — | `setup` writes an unpinned `npx -y @agent-monitor/cli` (AM-28); no SBOM or provenance |
 | Documentation | 🟢 Good | Policies doc now documents matching semantics and limits; six audit documents | Earlier README claims corrected (tests, ASI04, benchmarks) |
 
@@ -62,15 +62,17 @@ Agent Monitor is not, and does not claim to be, a complete security solution. It
 | New regression tests fail on the original code (AM-01 to AM-19) | Copied into a temporary worktree of `ed28af1` | **Confirmed** |
 | Notification injection, real `osascript` | Payload run before and after the fix | Before: arbitrary command executed. After: inert, and the notification still displays. |
 | Benchmarks | `npm run bench` | Recorded in [BENCHMARKS.md](BENCHMARKS.md) |
-| CI workflow | `.github/workflows/ci.yml` | YAML validated locally. **Not run**: it needs a push. |
-| Windows and Linux | **Not run** | No machines available; CI will be the first evidence |
+| CI workflow | `.github/workflows/ci.yml` on pull request #6 | **Passed** on Ubuntu and macOS, Node 20 and 22 ([run](https://github.com/ssarthaks/agent-monitor/actions/runs/47642579246)). The first two runs failed and were fixed: the dashboard typecheck needed core's declarations on a fresh checkout, and a throughput floor was too strict for shared runners. |
+| Linux | CI only | Passed in CI; no manual run on a Linux machine |
+| Windows | Non-blocking CI job | **Fails**: 12 of 358 tests (see COMPATIBILITY_MATRIX.md). Windows is not supported |
+| Release checks (2026-12-06) | `npm pack` tarballs, clean install with an empty HOME | **Passed**: 51 CLI, API, auth, pairing and policy import/export smoke checks; `setup` wrap/restore against sample Claude Desktop and Cursor configs (12 checks); a real MCP session through the proxy with `@modelcontextprotocol/server-filesystem` (allow, `.env` deny, traversal deny); upgrade from data created by the published 4.2.0 and rollback to the 4.2.0 CLI |
 | Real MCP clients (Claude Desktop, Cursor, …) | **Not run** | Proxy verified with real child processes and stdio, not with the client apps |
 
 ---
 
 ## Release blockers before calling it production-ready for teams
 
-1. ~~CI~~: configured in v5.0.0. Remaining: a first green run on Linux and macOS, then make it a required check (S).
+1. ~~CI~~: configured and green in v5.0.0. Remaining: make it a required check (S).
 2. ~~Policy source of truth (AM-21)~~: done in v5.0.0 ([ARCHITECTURE_AUDIT.md §3.1](ARCHITECTURE_AUDIT.md#31-decision-1-policy-source-of-truth-implemented-in-v500)).
 3. ~~Authenticate the API (AM-20)~~: done in v5.0.0 ([§3.2](ARCHITECTURE_AUDIT.md#32-decision-2-local-api-authentication-implemented-in-v500)).
 4. **Windows:** resolve `.cmd` shims when spawning downstream servers, or mark Windows unsupported in `setup` (S–M).
@@ -99,7 +101,7 @@ Security fixes, bypass protections and fail-closed behavior must stay in the fre
 
 ### Not ready to sell today, because
 
-- the remaining team blockers (a green CI run, Windows, anchored audit) are prerequisites for any team feature;
+- the remaining team blockers (Windows, anchored audit) are prerequisites for any team feature;
 - the config and API contracts are not versioned, so paid features would sit on shifting interfaces. Add a `version` to `agent-monitor.config.json` and to the HTTP API first;
 - licensing: the core is MIT. Paid features need a separate package (for example `@agent-monitor/pro`) under a commercial or source-available license, decided before any paid code is written;
 - market demand for these features is a hypothesis, not something this audit can verify. Validate with design partners before building.
