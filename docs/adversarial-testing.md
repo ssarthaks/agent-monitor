@@ -107,7 +107,7 @@ These tests assert loose lower bounds so that `npm test` catches order-of-magnit
 | Benchmark Operation | Asserted lower bound |
 |---|---|
 | **Cryptographic Hash Chaining** | > 5,000 events/sec |
-| **Deterministic Policy Evaluation** | > 20,000 eval/sec |
+| **Deterministic Policy Evaluation** | > 5,000 eval/sec (CI floor; ~100,000+/sec on an Apple M4, see BENCHMARKS.md) |
 | **Workspace Path Normalization** | > 40,000 checks/sec |
 
 Measured numbers, methodology and the reproducible benchmark script (`npm run bench`) are in [BENCHMARKS.md](BENCHMARKS.md).

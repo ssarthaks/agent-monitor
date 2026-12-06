@@ -92,7 +92,7 @@ A first version without memoization measured 17.6 µs and 85.7 µs for the first
 
 ## Existing CI-style thresholds
 
-`packages/server/test/benchmarks.test.ts` asserts loose lower bounds as part of `npm test`: hash chaining above 5,000/s, policy evaluation above 20,000/s and path checks above 40,000/s with its simpler inputs. These protect against order-of-magnitude regressions only. Use `npm run bench -- --json` and compare against a stored baseline to track smaller changes.
+`packages/server/test/benchmarks.test.ts` asserts loose lower bounds as part of `npm test`: hash chaining above 5,000/s, policy evaluation above 5,000/s and path checks above 40,000/s with its simpler inputs, each after a short warm-up. The policy floor is low because shared CI runners measured 12,000–16,000/s cold, about 7× below an Apple M4. These protect against order-of-magnitude regressions only. Use `npm run bench -- --json` and compare against a stored baseline to track smaller changes.
 
 ## Not yet measured
 
