@@ -219,6 +219,29 @@ describe("CLI Auto-Setup & MCP Wrapper (v4.2.0)", () => {
     expect(after.mcpServers.local.command).toBe("npx");
   });
 
+  it("REGRESSION: gives each wrapped server its own --server-name and upgrades older wraps in place", () => {
+    const wrapped = wrapServerConfig({ command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/p"] }, "filesystem");
+    const sep = wrapped.args!.indexOf("--");
+    expect(wrapped.args!.slice(0, sep)).toEqual(["-y", "@agent-monitor/cli", "mcp", "proxy", "--server-name", "filesystem"]);
+    expect(wrapped.args!.slice(sep + 1)).toEqual(["npx", "-y", "@modelcontextprotocol/server-filesystem", "/p"]);
+
+    const configPath = path.join(tmpDir, "legacy.json");
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        mcpServers: {
+          github: { command: "npx", args: ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", "npx", "-y", "gh-mcp"] },
+        },
+      }),
+      "utf8",
+    );
+    processClientConfig({ client: "cursor", displayName: "Cursor", configPath, exists: true });
+    const after = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    expect(after.mcpServers.github.args).toEqual([
+      "-y", "@agent-monitor/cli", "mcp", "proxy", "--server-name", "github", "--", "npx", "-y", "gh-mcp",
+    ]);
+  });
+
   it("detects a workspace-level Roo Code config", () => {
     const rooDir = path.join(tmpDir, ".roo");
     fs.mkdirSync(rooDir);

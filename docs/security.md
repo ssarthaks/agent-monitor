@@ -1,4 +1,4 @@
-# Security Model & Universal Agent Control Boundary (V4.1.0)
+# Security Model & Universal Agent Control Boundary
 
 Agent Monitor provides a **deterministic control plane, pre-execution risk analysis, MCP proxy interception, cryptographic audit integrity, and automated security operations** for autonomous AI coding agents.
 
@@ -81,8 +81,29 @@ During post-approval revalidation prior to execution, the context hash is recomp
 ### B. Approval Expiration Invalidation
 Approvals are bound to a strict expiration timestamp (`expiresAt = Date.now() + timeoutMs`). Stale approvals cannot be executed after expiry.
 
-### C. Policy Version Invalidation
-If the active policy version changes while an approval is pending, the approval is invalidated, forcing the action to be re-evaluated under the current policy version.
+### C. Policy Revision Invalidation
+Every decision records the global policy revision it was made under (`policyVersion`), and the approval is bound to it. The revision lives in SQLite and changes with every policy change made by any process: CLI, dashboard or `policy import`. If it changes while an approval is pending:
+- the API refuses to approve the request (HTTP 409) and resolves it as denied, so the agent stops waiting;
+- the interceptor and the MCP proxy compare the revision again just before execution and block the action (`action.blocked`, tagged `post-approval-revalidation`). This also catches an approval written directly to the database.
+
+The action must be requested again and is evaluated under the current policy.
+
+### D. Local API Authentication
+
+Every HTTP API route except `/health` and the static dashboard files requires authentication (since v5.0.0):
+
+- **CLI and scripts** send `Authorization: Bearer <token>`. The per-install token (32 random bytes) is in `~/.agent-monitor/auth-token`: the file is mode 0600, the directory 0700, and `AGENT_MONITOR_HOME` overrides the directory. `agent-monitor setup` or the first server start creates it. It is never printed, logged, put in a URL or sent to the browser.
+- **The dashboard** pairs once with a single-use pairing code, valid 10 minutes, from `agent-monitor server` on an interactive terminal or from `agent-monitor auth pair`. Pairing sets an HttpOnly, SameSite=Strict session cookie (`agent_monitor_session_<port>`) and returns a CSRF token. The dashboard sends that token as `X-CSRF-Token` on every state-changing request. Sessions last 7 days, or 24 hours idle.
+- **Browser origin checks.**
+  - `Host` must name this server, against DNS rebinding.
+  - `Origin` must be the server's own origin, or be listed in `AGENT_MONITOR_ALLOWED_ORIGINS`. Other `localhost` ports and `Origin: null` are rejected.
+  - Requests marked `Sec-Fetch-Site: cross-site` are rejected. So are `same-site` requests without an allowed `Origin`, for example an `<img>` pointing at an API URL from a page on another local port.
+- **The CLI verifies the server before sending the token.** It sends a random nonce to `GET /auth/server-proof` and requires `HMAC(token, port + nonce)` for the port it connected to. A program squatting the port while Agent Monitor is stopped, or relaying to a real server on another port, cannot produce it, so it never receives the token.
+- **Open event streams re-check their credentials** before every event and every 5 seconds, so rotation, sign-out and session expiry also end streams that are already open.
+- The server binds to `127.0.0.1` only.
+- **Rotation and recovery.** `agent-monitor auth rotate` writes a new token, which running servers use from their next request. It also signs out every dashboard session. Use it if the token may have been exposed, or if the file is missing or corrupt. `agent-monitor auth status` shows the path, permissions and fingerprint, never the token.
+
+**Limitations: processes running as your OS user.** File permissions stop other OS users, not your own processes. Any program running as you can read the token file, open the SQLite database and approve requests or change the policy directly, or inspect Agent Monitor's memory. The default rules DENY an agent's file tools access to `.agent-monitor/**` and ASK before shell commands referencing it, but an agent that can run arbitrary code unattended is outside this boundary. For untrusted agents, use OS-level isolation (a separate user, container, VM or sandbox). Details: [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md#residual-risks-and-limitations).
 
 ---
 

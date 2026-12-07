@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { SecurityIncident, IncidentStatus } from "@agent-monitor/core";
 import { ShieldAlert, RefreshCw } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 interface IncidentsViewProps {
   sessionId?: string | null;
@@ -20,7 +21,7 @@ export function IncidentsView({ sessionId }: IncidentsViewProps) {
     try {
       setLoading(true);
       const url = sessionId ? `/incidents?sessionId=${sessionId}` : `/incidents`;
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       if (res.ok) {
         const data = await res.json();
         setIncidents(data.incidents || []);
@@ -39,7 +40,7 @@ export function IncidentsView({ sessionId }: IncidentsViewProps) {
   const loadIncidentEvents = async (inc: SecurityIncident) => {
     setSelectedIncident(inc);
     try {
-      const res = await fetch(`/incidents/${inc.id}/events`);
+      const res = await apiFetch(`/incidents/${inc.id}/events`);
       if (res.ok) {
         const data = await res.json();
         setIncidentEvents(data.events || []);
@@ -52,7 +53,7 @@ export function IncidentsView({ sessionId }: IncidentsViewProps) {
   const handleUpdateStatus = async (incidentId: string, newStatus: IncidentStatus) => {
     try {
       setUpdating(true);
-      const res = await fetch(`/incidents/${incidentId}`, {
+      const res = await apiFetch(`/incidents/${incidentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus, resolvedBy: "operator-web" }),

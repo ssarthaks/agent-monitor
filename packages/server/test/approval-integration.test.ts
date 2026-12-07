@@ -5,6 +5,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { ApprovalRequest, PolicyEngine, AgentEvent } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () => {
   let db: Database;
@@ -17,7 +18,7 @@ describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () =
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     bus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       repository: repo,
       eventBus: bus,
@@ -62,7 +63,7 @@ describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () =
     };
     repo.createApproval(approval);
 
-    const res = await fetch(`${serverUrl}/approvals/app_single_01/approve`, {
+    const res = await authFetch(`${serverUrl}/approvals/app_single_01/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resolvedBy: "user_browser" }),
@@ -109,12 +110,12 @@ describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () =
 
     // Simultaneous concurrent requests
     const [resApprove, resDeny] = await Promise.all([
-      fetch(`${serverUrl}/approvals/app_race_ad/approve`, {
+      authFetch(`${serverUrl}/approvals/app_race_ad/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "browser_user" }),
       }),
-      fetch(`${serverUrl}/approvals/app_race_ad/deny`, {
+      authFetch(`${serverUrl}/approvals/app_race_ad/deny`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "cli_user" }),
@@ -150,12 +151,12 @@ describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () =
     repo.createApproval(approval);
 
     const [res1, res2] = await Promise.all([
-      fetch(`${serverUrl}/approvals/app_race_aa/approve`, {
+      authFetch(`${serverUrl}/approvals/app_race_aa/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "user_1" }),
       }),
-      fetch(`${serverUrl}/approvals/app_race_aa/approve`, {
+      authFetch(`${serverUrl}/approvals/app_race_aa/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "user_2" }),
@@ -189,12 +190,12 @@ describe("Authoritative Approval Resolution & Race Safety (Fix 2 & Fix 3)", () =
     repo.createApproval(approval);
 
     const [res1, res2] = await Promise.all([
-      fetch(`${serverUrl}/approvals/app_race_dd/deny`, {
+      authFetch(`${serverUrl}/approvals/app_race_dd/deny`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "user_1" }),
       }),
-      fetch(`${serverUrl}/approvals/app_race_dd/deny`, {
+      authFetch(`${serverUrl}/approvals/app_race_dd/deny`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolvedBy: "user_2" }),

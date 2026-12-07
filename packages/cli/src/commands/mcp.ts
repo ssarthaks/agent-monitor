@@ -1,8 +1,8 @@
+import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import {
-  PolicyEngine,
   RiskAnalyzer,
   BehavioralEngine,
   AgentEvent,
@@ -12,8 +12,10 @@ import {
   SessionRepository,
   EventBus,
   MonitorServer,
+  escalateIncidentIfNeeded,
 } from "@agent-monitor/server";
 import { resolveDatabasePath } from "../storage.js";
+import { openSharedPolicy, serverTokenSource } from "../policy-runtime.js";
 import { ApprovalManager, EventSink } from "@agent-monitor/agent";
 import { McpStdioProxy } from "@agent-monitor/gateway";
 
@@ -50,39 +52,45 @@ export async function runMcpProxyCommand(
   const [cmd, ...cmdArgs] = args;
   const workspaceRoot = path.resolve(options.workspace || process.cwd());
 
+  // MCP clients usually launch servers from "/" or the user's home directory.
+  // Containment relative to such a root protects nothing, so say so loudly.
+  if (
+    path.parse(workspaceRoot).root === workspaceRoot ||
+    workspaceRoot === path.resolve(os.homedir())
+  ) {
+    process.stderr.write(
+      pc.yellow(
+        `[Agent Monitor] Warning: workspace root is '${workspaceRoot}', so workspace containment covers ${
+          path.parse(workspaceRoot).root === workspaceRoot ? "the entire filesystem" : "your whole home directory"
+        }. Pass --workspace <project-dir> in the MCP client config to scope file access.\n`,
+      ),
+    );
+  }
+
   const dbPath = resolveDatabasePath(workspaceRoot, { db: options.db });
   const serverPort =
     options.port || Number(process.env.AGENT_MONITOR_PORT) || 4040;
 
-  // Load Policy Configuration
   const configPath = options.config
     ? path.resolve(options.config)
     : path.join(workspaceRoot, "agent-monitor.config.json");
-
-  let policyEngine: PolicyEngine;
-  if (fs.existsSync(configPath)) {
-    try {
-      const config = PolicyEngine.loadFromFile(configPath);
-      policyEngine = new PolicyEngine(config);
-      process.stderr.write(
-        pc.green(`[Agent Monitor] Loaded security policy from ${configPath}\n`),
-      );
-    } catch (err: any) {
-      process.stderr.write(
-        pc.yellow(
-          `[Agent Monitor] Warning: Could not load ${configPath}: ${err.message}. Using defaults.\n`,
-        ),
-      );
-      policyEngine = new PolicyEngine();
-    }
-  } else {
-    policyEngine = new PolicyEngine();
-  }
 
   // Database & Repository setup
   const db = createDatabase(dbPath);
   const repository = new SessionRepository(db);
   const eventBus = new EventBus();
+
+  // Shared policy: the proxy evaluates with the active policy in SQLite and
+  // picks up changes made by the CLI or dashboard (revision check per call).
+  const policy = openSharedPolicy(repository, configPath);
+  if (!policy) {
+    db.close();
+    process.exit(1);
+  }
+  const policyEngine = policy.engine;
+  process.stderr.write(
+    pc.green(`[Agent Monitor] Enforcing policy revision ${policy.result.revision} (v${policy.result.versionNumber}) from ${dbPath}\n`),
+  );
 
   // Create or reuse session
   const sessionId =
@@ -108,8 +116,11 @@ export async function runMcpProxyCommand(
   // EventSink to persist and broadcast events
   const eventSink: EventSink = {
     async emit(event: AgentEvent): Promise<void> {
-      repository.insertEvent(event);
-      eventBus.publish(event);
+      // Publish the stored (redacted, chained) copy, never the raw event.
+      const stored = repository.insertEvent(event);
+      eventBus.publish(stored);
+      const incidentEvent = escalateIncidentIfNeeded(repository, stored);
+      if (incidentEvent) eventBus.publish(incidentEvent);
 
       // Log security alerts to stderr
       if (event.type === "action.blocked") {
@@ -148,6 +159,7 @@ export async function runMcpProxyCommand(
       repository,
       eventBus,
       policyEngine,
+      auth: { tokenSource: serverTokenSource() },
     });
     try {
       const { port } = await server.start();
@@ -201,12 +213,15 @@ export async function runMcpProxyCommand(
   process.stderr.write(
     pc.bold(
       pc.cyan(
-        `[Agent Monitor V0.3] Transparent MCP Control Boundary activated for '${cmd}'.\n`,
+        `[Agent Monitor] Transparent MCP Control Boundary activated for '${cmd}'.\n`,
       ),
     ),
   );
 
+  let cleanedUp = false;
   const cleanup = async () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
     try {
       await proxy.stop();
       if (server) {
@@ -231,6 +246,14 @@ export async function runMcpProxyCommand(
   process.on("SIGTERM", async () => {
     await cleanup();
     process.exit(143);
+  });
+
+  // When the downstream server exits, exit too so the MCP client sees the
+  // disconnect instead of a live proxy that can only return errors.
+  proxy.on("exit", async ({ code }: { code: number | null }) => {
+    if (cleanedUp) return; // a signal handler is already shutting down
+    await cleanup();
+    process.exit(typeof code === "number" ? code : 1);
   });
 
   await proxy.start();

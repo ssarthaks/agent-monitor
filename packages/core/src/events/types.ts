@@ -248,10 +248,12 @@ export interface McpQuarantinedEvent extends BaseEvent {
 
 export interface PolicyChangedEvent extends BaseEvent {
   type: "policy.changed";
-  action: "created" | "activated" | "rolled_back" | "rule_toggled";
+  action: "created" | "activated" | "rolled_back" | "rule_toggled" | "imported";
   versionId?: string;
   ruleId?: string;
   actor: string;
+  /** Global policy revision after the change. */
+  revision?: number;
 }
 
 export type AgentEvent =

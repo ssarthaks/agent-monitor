@@ -1,4 +1,4 @@
-# Agent Monitor Architecture (V4.1.0)
+# Agent Monitor Architecture
 
 Agent Monitor is architected as a **local-first, production control plane, universal security boundary, and security operations center** for autonomous AI coding agents and Model Context Protocol (MCP) clients.
 

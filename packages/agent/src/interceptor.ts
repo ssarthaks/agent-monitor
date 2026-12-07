@@ -17,9 +17,13 @@ import {
   BehavioralEngine,
   computeActionContextHash,
   redactSecretsDeep,
+  extractTargetPaths,
 } from "@agent-monitor/core";
 import { ToolDefinition, ToolExecutionContext } from "./runtime.js";
-import { resolveSafeWorkspacePath } from "./tools/guardrails.js";
+import {
+  resolveSafeWorkspacePath,
+  computePolicyPathAliases,
+} from "./tools/guardrails.js";
 import { ApprovalManager } from "./approvals/manager.js";
 
 export interface EventSink {
@@ -267,14 +271,18 @@ export class ActionInterceptor {
       }
     }
 
-    // 1. Guardrails: Check Workspace Boundary
+    // 1. Guardrails: Check Workspace Boundary for every path-like argument
+    // (path, cwd, ...), and collect decoded/resolved/symlink aliases so policy
+    // path rules see what the tool will actually touch.
     let isOutsideWorkspace = false;
-    if (rawParams.path) {
-      const pathCheck = resolveSafeWorkspacePath(
-        rawParams.path,
-        ctx.workspaceRoot,
-      );
-      isOutsideWorkspace = pathCheck.isOutsideWorkspace;
+    const targetPaths = new Set<string>();
+    for (const p of extractTargetPaths(rawParams)) {
+      if (resolveSafeWorkspacePath(p, ctx.workspaceRoot).isOutsideWorkspace) {
+        isOutsideWorkspace = true;
+      }
+      for (const alias of computePolicyPathAliases(p, ctx.workspaceRoot)) {
+        targetPaths.add(alias);
+      }
     }
 
     // 2. Risk Assessment (Pre-execution)
@@ -289,6 +297,7 @@ export class ActionInterceptor {
         category: tool.category,
         params: rawParams,
         risk,
+        targetPaths: Array.from(targetPaths),
       },
       {
         workspaceRoot: ctx.workspaceRoot,
@@ -353,7 +362,8 @@ export class ActionInterceptor {
 
     if (policyEval.decision === "ASK") {
       const approvalId = this.generateId("app");
-      const initialPolicyVersion = this.policyEngine.getVersion();
+      // Bind the approval to the revision this decision was made under.
+      const initialPolicyVersion = policyEval.policyVersion ?? this.policyEngine.getVersion();
       const expiresAt = Date.now() + this.policyEngine.getTimeoutMs();
       const actionContextHash = computeActionContextHash({
         sessionId: ctx.sessionId,
@@ -461,16 +471,16 @@ export class ActionInterceptor {
 
       // Post-Approval Security Revalidation
       if (Date.now() > expiresAt) {
-        throw new Error(
-          `Policy Error: Approval request expired for '${tool.actionKind}'`,
-        );
+        const reason = `Policy Error: Approval request expired for '${tool.actionKind}'`;
+        await this.emitPostApprovalBlock(ctx, actionId, tool, rawParams, risk, policyEval.matchedPolicies, reason);
+        throw new Error(reason);
       }
 
       const currentPolicyVersion = this.policyEngine.getVersion();
       if (currentPolicyVersion !== initialPolicyVersion) {
-        throw new Error(
-          `Policy Error: Policy version changed (from v${initialPolicyVersion} to v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`,
-        );
+        const reason = `Policy Error: Policy version changed (from v${initialPolicyVersion} to v${currentPolicyVersion}) while approval was pending; action must be re-evaluated`;
+        await this.emitPostApprovalBlock(ctx, actionId, tool, rawParams, risk, policyEval.matchedPolicies, reason);
+        throw new Error(reason);
       }
 
       const recomputedHash = computeActionContextHash({
@@ -482,9 +492,9 @@ export class ActionInterceptor {
         riskScore: risk.score,
       });
       if (recomputedHash !== actionContextHash) {
-        throw new Error(
-          `Security Violation: Action context hash mismatch between approval and execution (possible substitution or parameter tampering)`,
-        );
+        const reason = `Security Violation: Action context hash mismatch between approval and execution (possible substitution or parameter tampering)`;
+        await this.emitPostApprovalBlock(ctx, actionId, tool, rawParams, risk, policyEval.matchedPolicies, reason);
+        throw new Error(reason);
       }
     }
 
@@ -529,9 +539,9 @@ export class ActionInterceptor {
       this.isQuarantined &&
       (this.isQuarantined("native") || this.isQuarantined(ctx.agentId))
     ) {
-      throw new Error(
-        "Action execution blocked: Source was quarantined prior to execution",
-      );
+      const reason = "Action execution blocked: Source was quarantined prior to execution";
+      await this.emitPostApprovalBlock(ctx, actionId, tool, rawParams, risk, policyEval.matchedPolicies, reason);
+      throw new Error(reason);
     }
 
     // 6. Action Execution (Only reached if ALLOW or Approved)
@@ -637,6 +647,41 @@ export class ActionInterceptor {
 
       throw err;
     }
+  }
+
+  /**
+   * Records an action.blocked event for a block that happens after the policy
+   * decision (post-approval revalidation), so the audit ledger always shows
+   * how an approved action ended.
+   */
+  private async emitPostApprovalBlock(
+    ctx: ToolExecutionContext,
+    actionId: string,
+    tool: ToolDefinition,
+    rawParams: Record<string, any>,
+    risk: ActionBlockedEvent["risk"],
+    matchedPolicies: string[],
+    reason: string,
+  ): Promise<void> {
+    await this.sink.emit({
+      id: this.generateId("evt"),
+      sequence: this.getNextSequence(ctx.sessionId),
+      sessionId: ctx.sessionId,
+      agentId: ctx.agentId,
+      timestamp: Date.now(),
+      type: "action.blocked",
+      actionId,
+      kind: tool.actionKind,
+      category: tool.category,
+      params: rawParams,
+      reason,
+      risk,
+      policy: {
+        decision: "DENY",
+        matchedPolicies: ["post-approval-revalidation", ...matchedPolicies],
+        reason,
+      },
+    } as ActionBlockedEvent);
   }
 
   private generateId(prefix: string): string {

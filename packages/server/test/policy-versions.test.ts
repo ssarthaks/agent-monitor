@@ -4,6 +4,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { PolicyRule } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Centralized Policy Management & Versioning (Phase 2)", () => {
   let db: any;
@@ -16,7 +17,7 @@ describe("Centralized Policy Management & Versioning (Phase 2)", () => {
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     eventBus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       host: "127.0.0.1",
       repository: repo,
@@ -128,13 +129,13 @@ describe("Centralized Policy Management & Versioning (Phase 2)", () => {
 
   it("serves policy versions, diffs, and activations over REST API", async () => {
     // 1. GET /policy/versions
-    const resList = await fetch(`${serverUrl}/policy/versions`);
+    const resList = await authFetch(`${serverUrl}/policy/versions`);
     expect(resList.status).toBe(200);
     const dataList = await resList.json();
     expect(dataList.versions.length).toBeGreaterThanOrEqual(1);
 
     // 2. POST /policy/versions
-    const resCreate = await fetch(`${serverUrl}/policy/versions`, {
+    const resCreate = await authFetch(`${serverUrl}/policy/versions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -158,7 +159,7 @@ describe("Centralized Policy Management & Versioning (Phase 2)", () => {
     expect(dataCreate.version.isActive).toBe(true);
 
     // 3. GET /policy/versions/diff?vA=1&vB=2
-    const resDiff = await fetch(`${serverUrl}/policy/versions/diff?vA=1&vB=2`);
+    const resDiff = await authFetch(`${serverUrl}/policy/versions/diff?vA=1&vB=2`);
     expect(resDiff.status).toBe(200);
     const dataDiff = await resDiff.json();
     expect(
@@ -166,7 +167,7 @@ describe("Centralized Policy Management & Versioning (Phase 2)", () => {
     ).toBe(true);
 
     // 4. POST /policy/versions/1/activate
-    const resActivate = await fetch(`${serverUrl}/policy/versions/1/activate`, {
+    const resActivate = await authFetch(`${serverUrl}/policy/versions/1/activate`, {
       method: "POST",
     });
     expect(resActivate.status).toBe(200);

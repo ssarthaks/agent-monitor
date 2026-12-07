@@ -3,6 +3,10 @@ import { CanonicalAction } from "./types.js";
 
 function extractPath(params: Record<string, any>): string {
   if (typeof params.path === "string") return params.path;
+  if (Array.isArray(params.paths) && typeof params.paths[0] === "string")
+    return params.paths[0];
+  if (Array.isArray(params.files) && typeof params.files[0] === "string")
+    return params.files[0];
   if (typeof params.file_path === "string") return params.file_path;
   if (typeof params.filePath === "string") return params.filePath;
   if (typeof params.filename === "string") return params.filename;
@@ -11,6 +15,8 @@ function extractPath(params: Record<string, any>): string {
   if (typeof params.file === "string") return params.file;
   if (typeof params.target === "string") return params.target;
   if (typeof params.destination === "string") return params.destination;
+  if (typeof params.source === "string" && !isNonFileUrl(params.source))
+    return params.source;
   if (typeof params.location === "string") return params.location;
   if (typeof params.uri === "string") {
     // Strip file:// prefix if present
@@ -29,18 +35,86 @@ function extractContent(params: Record<string, any>): string {
 }
 
 function extractCommand(params: Record<string, any>): string {
-  const base =
+  const rawBase =
     params.command ||
     params.cmd ||
     params.script ||
     params.exec ||
     params.binary ||
     "";
-  if (Array.isArray(params.args)) {
-    return `${base} ${params.args.join(" ")}`.trim();
+  // argv-style commands: ["git", "push", "origin"]
+  const base = Array.isArray(rawBase)
+    ? rawBase.map((p) => String(p)).join(" ")
+    : typeof rawBase === "string"
+      ? rawBase
+      : "";
+  const args = Array.isArray(params.args)
+    ? params.args
+    : Array.isArray(params.arguments)
+      ? params.arguments
+      : null;
+  if (args) {
+    return `${base} ${args.map((a: unknown) => String(a)).join(" ")}`.trim();
   }
-  if (typeof base === "string") return base;
-  return "";
+  return base;
+}
+
+/** Keys whose values are filesystem paths (or arrays of paths) in common MCP tools. */
+const STRONG_PATH_KEYS = [
+  "path",
+  "paths",
+  "file_path",
+  "filePath",
+  "file_paths",
+  "filePaths",
+  "filename",
+  "file_name",
+  "fileName",
+  "file",
+  "files",
+  "directory",
+  "dir",
+  "cwd",
+];
+
+/** Keys that are often paths (move/copy tools) but sometimes URLs or identifiers. */
+const WEAK_PATH_KEYS = [
+  "target",
+  "destination",
+  "dest",
+  "source",
+  "src",
+  "location",
+  "uri",
+];
+
+function isNonFileUrl(value: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) && !/^file:/i.test(value);
+}
+
+/**
+ * Extracts every path-like argument from a tool call. Strong path keys are always
+ * included (an http URL in `path` is still contained and rejected); weak keys are
+ * skipped when they hold a non-file URL so fetch-style tools are not misclassified.
+ */
+export function extractTargetPaths(params: Record<string, any> = {}): string[] {
+  const out: string[] = [];
+  const push = (value: unknown, strong: boolean) => {
+    if (typeof value !== "string" || !value) return;
+    if (!strong && isNonFileUrl(value)) return;
+    out.push(value);
+  };
+  for (const key of STRONG_PATH_KEYS) {
+    const v = params[key];
+    if (Array.isArray(v)) v.forEach((item) => push(item, true));
+    else push(v, true);
+  }
+  for (const key of WEAK_PATH_KEYS) {
+    const v = params[key];
+    if (Array.isArray(v)) v.forEach((item) => push(item, false));
+    else push(v, false);
+  }
+  return Array.from(new Set(out));
 }
 
 function extractUrl(params: Record<string, any>): string {
@@ -105,6 +179,7 @@ export class ActionNormalizer {
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -142,6 +217,7 @@ export class ActionNormalizer {
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -160,13 +236,14 @@ export class ActionNormalizer {
         kind: "file.list",
         category: "file",
         params: {
+          ...rawParams,
           path,
           recursive: rawParams.recursive ?? false,
-          ...rawParams,
         },
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -185,12 +262,13 @@ export class ActionNormalizer {
         kind: "file.delete",
         category: "file",
         params: {
-          path,
           ...rawParams,
+          path,
         },
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -210,14 +288,17 @@ export class ActionNormalizer {
         kind: "process.exec",
         category: "process",
         params: {
+          ...rawParams,
+          // Canonical fields must win over raw ones: `{command: "git", args: ["push"]}`
+          // is evaluated as "git push", and an argv array becomes a string.
           command,
           cwd: rawParams.cwd || rawParams.dir || rawParams.workingDirectory,
           timeoutMs: rawParams.timeoutMs || rawParams.timeout,
-          ...rawParams,
         },
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -245,6 +326,7 @@ export class ActionNormalizer {
         source: { ...source, toolName },
         rawToolName: toolName,
         rawParams,
+        targetPaths: extractTargetPaths(rawParams),
       };
     }
 
@@ -279,6 +361,11 @@ export class ActionNormalizer {
     if (extractedPath && !params.path) {
       params.path = extractedPath;
     }
+    if (fallbackCategory === "process") {
+      // Let 'process.exec' command rules apply to custom shell tools.
+      const command = extractCommand(rawParams);
+      if (command) params.command = command;
+    }
 
     const customKind =
       fallbackCategory === "file"
@@ -296,6 +383,7 @@ export class ActionNormalizer {
       source: { ...source, toolName },
       rawToolName: toolName,
       rawParams,
+      targetPaths: extractTargetPaths(rawParams),
     };
   }
 }

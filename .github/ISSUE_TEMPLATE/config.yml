@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/ssarthaks/agent-monitor/blob/main/SECURITY.md
+    about: Please report vulnerabilities privately, never in a public issue.
+  - name: Getting started and troubleshooting
+    url: https://github.com/ssarthaks/agent-monitor/blob/main/docs/troubleshooting.md
+    about: Common installation, authentication and MCP proxy problems and their fixes.

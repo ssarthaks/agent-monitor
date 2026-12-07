@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import { createDatabase, SessionRepository } from "@agent-monitor/server";
+import { apiFetch } from "../api-client.js";
 
 export interface SecurityCommandOptions {
   session?: string;
@@ -35,7 +36,7 @@ export async function runSecurityFlowsCommand(
   let flows: any[] | null = null;
   if (sessionId) {
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `http://127.0.0.1:${port}/sessions/${sessionId}/security-flows`,
       );
       if (res.ok) {
@@ -82,7 +83,7 @@ export async function runSecurityFlowsCommand(
 
   console.log(
     pc.bold(
-      `\nAGENT MONITOR — Behavioral Data Flows & Security Sequences (V4.2.0)\n`,
+      `\nAGENT MONITOR — Behavioral Data Flows & Security Sequences (v5.0.0)\n`,
     ),
   );
 

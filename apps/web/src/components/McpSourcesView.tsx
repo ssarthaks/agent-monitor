@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Server, ShieldCheck, ShieldBan, RefreshCw } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 export function McpSourcesView() {
   const [sources, setSources] = useState<any[]>([]);
@@ -11,7 +12,7 @@ export function McpSourcesView() {
   const fetchSources = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/mcp/sources");
+      const res = await apiFetch("/mcp/sources");
       if (res.ok) {
         const data = await res.json();
         setSources(data.sources || []);
@@ -33,7 +34,7 @@ export function McpSourcesView() {
 
     try {
       setActionInProgress(sourceId);
-      const res = await fetch(`/mcp/sources/${encodeURIComponent(sourceId)}/quarantine`, {
+      const res = await apiFetch(`/mcp/sources/${encodeURIComponent(sourceId)}/quarantine`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason }),
@@ -49,7 +50,7 @@ export function McpSourcesView() {
   const handleTrust = async (sourceId: string) => {
     try {
       setActionInProgress(sourceId);
-      const res = await fetch(`/mcp/sources/${encodeURIComponent(sourceId)}/trust`, {
+      const res = await apiFetch(`/mcp/sources/${encodeURIComponent(sourceId)}/trust`, {
         method: "POST",
       });
       if (res.ok) {
