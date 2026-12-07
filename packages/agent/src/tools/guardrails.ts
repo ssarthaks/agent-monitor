@@ -7,6 +7,87 @@ export const MAX_COMMAND_OUTPUT_BYTES = 100 * 1024; // 100 KB
 export const DEFAULT_COMMAND_TIMEOUT_MS = 30_000; // 30 seconds
 
 /**
+ * Decodes a path exactly as the file tools will interpret it: bounded iterative
+ * URL decoding (e.g. `%2e%2e%2f`, `%252e...`) followed by Unicode NFC normalization.
+ */
+export function decodePathInput(targetPath: string): string {
+  let cleanPath = targetPath;
+  try {
+    let prev = targetPath;
+    for (let i = 0; i < 5; i++) {
+      const next = decodeURIComponent(prev);
+      if (next === prev) break;
+      prev = next;
+    }
+    cleanPath = prev;
+  } catch {}
+  return cleanPath.normalize("NFC");
+}
+
+/**
+ * Returns every representation of a target path that policy path rules must be
+ * evaluated against: the raw argument, its decoded form (what the tools actually
+ * open), the resolved absolute path, its workspace-relative form, and the
+ * symlink-resolved real path (absolute and relative to the real workspace root).
+ *
+ * Policy DENY/ASK rules match if any alias matches, so `%2Eenv` or a symlink
+ * pointing at `.env` cannot slip past `deny-env-secrets`.
+ */
+export function computePolicyPathAliases(
+  targetPath: string,
+  workspaceRoot: string,
+): string[] {
+  const aliases = new Set<string>();
+  if (!targetPath || typeof targetPath !== "string") return [];
+  aliases.add(targetPath);
+
+  const root = path.resolve(workspaceRoot);
+  let decoded = decodePathInput(targetPath);
+  if (decoded.toLowerCase().startsWith("file:")) {
+    try {
+      decoded = fileURLToPath(new URL(decoded));
+    } catch {
+      // Invalid or remote file URI: containment already rejects it.
+    }
+  }
+  aliases.add(decoded);
+  const slashed = decoded.replace(/\\/g, "/");
+  aliases.add(slashed);
+
+  const resolved = path.isAbsolute(slashed)
+    ? path.resolve(slashed)
+    : path.resolve(root, slashed);
+  aliases.add(resolved);
+  const rel = path.relative(root, resolved);
+  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) aliases.add(rel);
+
+  try {
+    // Resolve symlinks on the longest existing prefix, then re-append the rest.
+    let existing = resolved;
+    const rest: string[] = [];
+    while (!fs.existsSync(existing) && existing !== path.dirname(existing)) {
+      rest.unshift(path.basename(existing));
+      existing = path.dirname(existing);
+    }
+    if (fs.existsSync(existing)) {
+      const real = path.join(fs.realpathSync(existing), ...rest);
+      const realRoot = fs.existsSync(root) ? fs.realpathSync(root) : root;
+      const relReal = path.relative(realRoot, real);
+      if (relReal && !relReal.startsWith("..") && !path.isAbsolute(relReal)) {
+        // Inside the (real) workspace: the relative form identifies the target.
+        aliases.add(relReal);
+      } else if (real !== resolved) {
+        aliases.add(real);
+      }
+    }
+  } catch {
+    // Unreadable path components: keep the lexical aliases.
+  }
+
+  return Array.from(aliases);
+}
+
+/**
  * Validates and resolves a path to ensure it strictly remains inside the workspace root.
  * Accounts for relative paths, .., absolute paths, symlinks, and files that do not exist yet.
  */
@@ -33,18 +114,7 @@ export function resolveSafeWorkspacePath(
   }
 
   // Iteratively decode URL encodings (e.g. %2e%2e%2f or nested %252e%252e%252f)
-  let cleanPath = targetPath;
-  try {
-    let prev = targetPath;
-    for (let i = 0; i < 5; i++) {
-      const next = decodeURIComponent(prev);
-      if (next === prev) break;
-      prev = next;
-    }
-    cleanPath = prev;
-  } catch {}
-
-  cleanPath = cleanPath.normalize("NFC");
+  let cleanPath = decodePathInput(targetPath);
 
   if (cleanPath.includes("\0")) {
     return {

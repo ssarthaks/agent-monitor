@@ -64,7 +64,7 @@ export interface PolicyVersionDiff {
 export interface PolicyMutationAudit {
   id: string;
   versionId: string;
-  action: "created" | "activated" | "rolled_back" | "rule_toggled";
+  action: "created" | "activated" | "rolled_back" | "rule_toggled" | "imported" | "exported";
   actor: string;
   timestamp: number;
   details: Record<string, any>;
@@ -87,6 +87,50 @@ export interface PolicyEvaluation {
   specificity: number;
   reason: string;
   rule?: PolicyRule;
+  /**
+   * Present for compound shell commands: the decision for each simple command.
+   * The overall decision is the most restrictive of these.
+   */
+  segments?: PolicySegmentEvaluation[];
+  /**
+   * Policy revision (`PolicyEngine.getVersion()`) this decision was made under.
+   * Approvals are bound to it and invalidated if the revision changes.
+   */
+  policyVersion?: number;
+}
+
+export interface PolicySegmentEvaluation {
+  command: string;
+  decision: PolicyDecision;
+  ruleId?: string;
+  reason: string;
+}
+
+export interface PolicyRuleCandidate {
+  ruleId: string;
+  name?: string;
+  decision: PolicyDecision;
+  specificity: number;
+  specificityBreakdown: string[];
+  declarationOrder: number;
+  reason?: string;
+}
+
+/** Full trace of a policy decision, produced by the same code path as `evaluate`. */
+export interface PolicyExplanation {
+  evaluation: PolicyEvaluation;
+  /** Every enabled rule that matched, in precedence order (winner first). */
+  matchingRules: PolicyRuleCandidate[];
+  defaultDecision: PolicyDecision;
+  usedDefault: boolean;
+  precedence: string;
+  segments?: Array<{
+    command: string;
+    decision: PolicyDecision;
+    matchingRules: PolicyRuleCandidate[];
+    usedDefault: boolean;
+  }>;
+  recommendation: string;
 }
 
 export interface PolicyActionContext {
@@ -105,4 +149,10 @@ export interface EvaluatedAction {
   params: Record<string, any>;
   risk?: RiskAssessment;
   source?: any;
+  /**
+   * Every representation of every path the action touches (raw, URL-decoded,
+   * resolved and symlink-resolved). Path rules are matched against all of them;
+   * falls back to `params.path` when omitted.
+   */
+  targetPaths?: string[];
 }

@@ -23,7 +23,37 @@ import {
   computeSourceFingerprint,
   exportCanonicalLedger,
   redactSecretsDeep,
+  withCurrentDefaultRules,
 } from "@agent-monitor/core";
+
+/** Global policy revision: incremented by every change of the active policy. */
+export interface PolicyState {
+  revision: number;
+  activeVersionId: string | null;
+  updatedAt: number;
+}
+
+/** Thrown when a policy change was based on a revision that is no longer current. */
+export class PolicyRevisionConflictError extends Error {
+  constructor(
+    public readonly expectedRevision: number,
+    public readonly currentRevision: number,
+  ) {
+    super(
+      `Policy revision conflict: expected revision ${expectedRevision}, but the current revision is ${currentRevision}. Reload the policy and retry.`,
+    );
+    this.name = "PolicyRevisionConflictError";
+  }
+}
+
+export interface AuthSessionRecord {
+  idHash: string;
+  csrfHash: string;
+  tokenFingerprint: string;
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+}
 
 export class SessionRepository {
   constructor(private db: Database) {}
@@ -213,7 +243,20 @@ export class SessionRepository {
   // Event Persistence
   // ─────────────────────────────────────────────────────────────
 
-  insertEvent(event: AgentEvent): void {
+  /** Returns the stored (redacted) event with this id, or null. */
+  getEventById(id: string): AgentEvent | null {
+    const row = this.db
+      .prepare(`SELECT payload_json FROM events WHERE id = ?`)
+      .get(id) as { payload_json: string } | undefined;
+    return row ? (JSON.parse(row.payload_json) as AgentEvent) : null;
+  }
+
+  /**
+   * Persists an event with secret redaction and hash chaining.
+   * Returns the redacted, chained copy that was stored: publish THIS object to
+   * live subscribers (SSE), never the raw input, so live and replayed views match.
+   */
+  insertEvent(event: AgentEvent): AgentEvent {
     const stmt = this.db.prepare(`
       INSERT INTO events (
         id, session_id, sequence, type, timestamp,
@@ -246,43 +289,43 @@ export class SessionRepository {
       riskFlagsJson = JSON.stringify(event.risk.flags);
     }
 
-    const sanitizedEvent = redactSecretsDeep(event).value;
+    const sanitizedEvent = redactSecretsDeep(event).value as any;
 
-    const sequence =
-      typeof sanitizedEvent.sequence === "number" && sanitizedEvent.sequence > 0
-        ? sanitizedEvent.sequence
-        : this.getNextSequence(sanitizedEvent.sessionId);
-    (sanitizedEvent as any).sequence = sequence;
-    (event as any).sequence = sequence;
+    // The database is the single sequencing authority. Sequence, prevHash and
+    // hash are assigned atomically from the stored chain, never taken from the
+    // caller: runtimes and the HTTP server write to the same session from
+    // independent counters, and trusting their numbers forked the chain.
+    const chainAndInsert = this.db.transaction(() => {
+      const sequence = this.getNextSequence(sanitizedEvent.sessionId);
+      const prevHash = this.getLatestEventHash(sanitizedEvent.sessionId);
+      sanitizedEvent.sequence = sequence;
+      sanitizedEvent.prevHash = prevHash;
+      delete sanitizedEvent.hash;
+      const hash = computeEventHash(sanitizedEvent, prevHash);
+      sanitizedEvent.hash = hash;
 
-    const prevHash =
-      (sanitizedEvent as any).prevHash !== undefined
-        ? (sanitizedEvent as any).prevHash
-        : this.getLatestEventHash(sanitizedEvent.sessionId);
-    (sanitizedEvent as any).prevHash = prevHash;
-    (event as any).prevHash = prevHash;
-
-    const hash =
-      (sanitizedEvent as any).hash ||
-      computeEventHash(sanitizedEvent as any, prevHash);
-    (sanitizedEvent as any).hash = hash;
-    (event as any).hash = hash;
-
-    stmt.run({
-      id: sanitizedEvent.id,
-      sessionId: sanitizedEvent.sessionId,
-      sequence,
-      type: sanitizedEvent.type,
-      timestamp: sanitizedEvent.timestamp,
-      actionId,
-      actionKind,
-      payloadJson: JSON.stringify(sanitizedEvent),
-      riskLevel,
-      riskScore,
-      riskFlagsJson,
-      hash,
-      prevHash,
+      stmt.run({
+        id: sanitizedEvent.id,
+        sessionId: sanitizedEvent.sessionId,
+        sequence,
+        type: sanitizedEvent.type,
+        timestamp: sanitizedEvent.timestamp,
+        actionId,
+        actionKind,
+        payloadJson: JSON.stringify(sanitizedEvent),
+        riskLevel,
+        riskScore,
+        riskFlagsJson,
+        hash,
+        prevHash,
+      });
     });
+    chainAndInsert.immediate();
+
+    // Reflect the authoritative values on the caller's object as well.
+    (event as any).sequence = sanitizedEvent.sequence;
+    (event as any).prevHash = sanitizedEvent.prevHash;
+    (event as any).hash = sanitizedEvent.hash;
 
     if (riskScore !== null && riskScore > 0) {
       this.db
@@ -309,6 +352,8 @@ export class SessionRepository {
           event.sessionId,
         );
     }
+
+    return sanitizedEvent as AgentEvent;
   }
 
   getEventsBySession(
@@ -353,7 +398,9 @@ export class SessionRepository {
       sessionId: approval.sessionId,
       actionKind: approval.actionKind,
       category: approval.category,
-      paramsJson: JSON.stringify(approval.params),
+      // Approval params are shown in the dashboard and API: store them redacted.
+      // The action context hash is computed from the in-memory params, not this column.
+      paramsJson: JSON.stringify(redactSecretsDeep(approval.params).value),
       riskScore: approval.risk.score,
       riskLevel: approval.risk.level,
       riskFlagsJson: JSON.stringify(approval.risk.flags),
@@ -866,6 +913,8 @@ export class SessionRepository {
     createdBy?: string;
     changeSummary?: string;
     activate?: boolean;
+    /** Optimistic concurrency: fail if the global policy revision has moved on. */
+    expectedRevision?: number;
   }): PolicyVersion {
     const defaultDecision = params.defaultDecision || "ALLOW";
     const timeoutMs = params.timeoutMs || 300000;
@@ -875,6 +924,7 @@ export class SessionRepository {
     const hash = computePolicyHash(params.rules, defaultDecision, timeoutMs);
 
     const tx = this.db.transaction(() => {
+      this.assertExpectedRevision(params.expectedRevision);
       const maxRow = this.db
         .prepare(`SELECT MAX(version_number) as max_v FROM policy_versions`)
         .get() as any;
@@ -931,6 +981,7 @@ export class SessionRepository {
           actor: createdBy,
           details: { versionNumber, name: params.name },
         });
+        this.bumpPolicyRevision(id);
       }
 
       return {
@@ -949,7 +1000,71 @@ export class SessionRepository {
       };
     });
 
-    return tx();
+    // IMMEDIATE: version numbering and activation are serialized across processes.
+    return tx.immediate();
+  }
+
+  /** Runs `fn` in a BEGIN IMMEDIATE transaction (serialized against other writers and processes). */
+  runImmediate<T>(fn: () => T): T {
+    return this.db.transaction(fn).immediate();
+  }
+
+  getPolicyState(): PolicyState {
+    const row = this.db
+      .prepare(
+        `SELECT revision, active_version_id, updated_at FROM policy_state WHERE id = 1`,
+      )
+      .get() as any;
+    if (!row) return { revision: 0, activeVersionId: null, updatedAt: 0 };
+    return {
+      revision: row.revision,
+      activeVersionId: row.active_version_id,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  /** Cheap read used before every policy evaluation. */
+  getPolicyRevision(): number {
+    const row = this.db
+      .prepare(`SELECT revision FROM policy_state WHERE id = 1`)
+      .get() as { revision: number } | undefined;
+    return row?.revision ?? 0;
+  }
+
+  /**
+   * Active policy and revision read in one transaction, so the pair is
+   * consistent even while another process is activating a new version.
+   */
+  getActivePolicySnapshot(): { revision: number; version: PolicyVersion | null } {
+    return this.db.transaction(() => ({
+      revision: this.getPolicyRevision(),
+      version: this.getActivePolicyVersion(),
+    }))();
+  }
+
+  private assertExpectedRevision(expected: number | undefined): void {
+    if (expected === undefined || expected === null) return;
+    const current = this.getPolicyRevision();
+    if (current !== Number(expected)) {
+      throw new PolicyRevisionConflictError(Number(expected), current);
+    }
+  }
+
+  /** Must run inside the transaction that changed the active version. */
+  private bumpPolicyRevision(activeVersionId: string): void {
+    const now = Date.now();
+    const updated = this.db
+      .prepare(
+        `UPDATE policy_state SET revision = revision + 1, active_version_id = ?, updated_at = ? WHERE id = 1`,
+      )
+      .run(activeVersionId, now);
+    if (updated.changes === 0) {
+      this.db
+        .prepare(
+          `INSERT INTO policy_state (id, revision, active_version_id, updated_at) VALUES (1, 1, ?, ?)`,
+        )
+        .run(activeVersionId, now);
+    }
   }
 
   getActivePolicyVersion(): PolicyVersion | null {
@@ -987,6 +1102,7 @@ export class SessionRepository {
   activatePolicyVersion(
     versionNumberOrId: number | string,
     actor: string = "operator",
+    expectedRevision?: number,
   ): PolicyVersion {
     const target = this.getPolicyVersion(versionNumberOrId);
     if (!target) {
@@ -994,6 +1110,12 @@ export class SessionRepository {
     }
 
     const tx = this.db.transaction(() => {
+      this.assertExpectedRevision(expectedRevision);
+      const current = this.getActivePolicyVersion();
+      if (current?.id === target.id) {
+        // Already active: no change, no new revision.
+        return { ...target, isActive: true };
+      }
       this.db
         .prepare(`UPDATE policy_versions SET is_active = 0 WHERE is_active = 1`)
         .run();
@@ -1007,6 +1129,7 @@ export class SessionRepository {
         actor,
         details: { versionNumber: target.versionNumber, name: target.name },
       });
+      this.bumpPolicyRevision(target.id);
 
       return {
         ...target,
@@ -1014,12 +1137,13 @@ export class SessionRepository {
       };
     });
 
-    return tx();
+    return tx.immediate();
   }
 
   rollbackPolicyVersion(
     targetVersionNumber: number,
     actor: string = "operator",
+    expectedRevision?: number,
   ): PolicyVersion {
     const target = this.getPolicyVersion(targetVersionNumber);
     if (!target) {
@@ -1037,6 +1161,7 @@ export class SessionRepository {
       createdBy: actor,
       changeSummary: `Rollback to policy version ${targetVersionNumber}`,
       activate: true,
+      expectedRevision,
     });
   }
 
@@ -1052,7 +1177,24 @@ export class SessionRepository {
     ruleId: string,
     enabled: boolean,
     actor: string = "operator",
+    expectedRevision?: number,
   ): PolicyVersion {
+    // Read-modify-write of the active version in one IMMEDIATE transaction so
+    // concurrent toggles from different processes cannot lose updates.
+    return this.db
+      .transaction(() =>
+        this.togglePolicyRuleInTransaction(ruleId, enabled, actor, expectedRevision),
+      )
+      .immediate();
+  }
+
+  private togglePolicyRuleInTransaction(
+    ruleId: string,
+    enabled: boolean,
+    actor: string,
+    expectedRevision?: number,
+  ): PolicyVersion {
+    this.assertExpectedRevision(expectedRevision);
     let active = this.getActivePolicyVersion();
     if (!active) {
       active = this.createPolicyVersion({
@@ -1066,12 +1208,19 @@ export class SessionRepository {
       });
     }
 
-    const ruleExisted = active.rules.some((r) => r.id === ruleId);
+    // Built-in rules shipped after this version was stored are enforced too
+    // (see withCurrentDefaultRules); toggling one stores an explicit override.
+    const effective = withCurrentDefaultRules(active.rules);
+    const ruleExisted = effective.some((r) => r.id === ruleId);
     if (!ruleExisted) {
       throw new Error(`Rule '${ruleId}' not found in active policy version`);
     }
+    const storedHasRule = active.rules.some((r) => r.id === ruleId);
+    const baseRules = storedHasRule
+      ? active.rules
+      : [...active.rules, ...effective.filter((r) => r.id === ruleId)];
 
-    const updatedRules = active.rules.map((r) => {
+    const updatedRules = baseRules.map((r) => {
       if (r.id === ruleId) {
         return { ...r, enabled };
       }
@@ -1126,6 +1275,65 @@ export class SessionRepository {
       timestamp: r.timestamp,
       details: JSON.parse(r.details_json || "{}"),
     }));
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Dashboard authentication sessions (only hashes are stored)
+  // ─────────────────────────────────────────────────────────────
+
+  createAuthSession(record: AuthSessionRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO auth_sessions (id_hash, csrf_hash, token_fingerprint, created_at, last_seen_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        record.idHash,
+        record.csrfHash,
+        record.tokenFingerprint,
+        record.createdAt,
+        record.lastSeenAt,
+        record.expiresAt,
+      );
+  }
+
+  getAuthSession(idHash: string): AuthSessionRecord | null {
+    const row = this.db
+      .prepare(`SELECT * FROM auth_sessions WHERE id_hash = ?`)
+      .get(idHash) as any;
+    if (!row) return null;
+    return {
+      idHash: row.id_hash,
+      csrfHash: row.csrf_hash,
+      tokenFingerprint: row.token_fingerprint,
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      expiresAt: row.expires_at,
+    };
+  }
+
+  touchAuthSession(idHash: string, at: number = Date.now()): void {
+    this.db
+      .prepare(`UPDATE auth_sessions SET last_seen_at = ? WHERE id_hash = ?`)
+      .run(at, idHash);
+  }
+
+  deleteAuthSession(idHash: string): void {
+    this.db.prepare(`DELETE FROM auth_sessions WHERE id_hash = ?`).run(idHash);
+  }
+
+  /** Removes expired sessions and sessions issued under a different (rotated) token. */
+  purgeAuthSessions(currentTokenFingerprint: string, now: number = Date.now()): number {
+    return this.db
+      .prepare(
+        `DELETE FROM auth_sessions WHERE expires_at <= ? OR token_fingerprint != ?`,
+      )
+      .run(now, currentTokenFingerprint).changes;
+  }
+
+  countAuthSessions(): number {
+    const row = this.db.prepare(`SELECT COUNT(*) as c FROM auth_sessions`).get() as any;
+    return row?.c ?? 0;
   }
 
   private mapPolicyVersionRow(row: any): PolicyVersion {

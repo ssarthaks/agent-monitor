@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import pc from "picocolors";
 import { createDatabase, SessionRepository } from "@agent-monitor/server";
+import { apiFetch } from "../api-client.js";
 
 export interface ToolsCommandOptions {
   session?: string;
@@ -37,7 +38,7 @@ export async function runToolsCommand(
   let tools: any[] | null = null;
   if (sessionId) {
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `http://127.0.0.1:${port}/sessions/${sessionId}/tools`,
       );
       if (res.ok) {
@@ -84,7 +85,7 @@ export async function runToolsCommand(
 
   console.log(
     pc.bold(
-      `\nAGENT MONITOR — External Tool Fingerprints & Integrity (V4.2.0)\n`,
+      `\nAGENT MONITOR — External Tool Fingerprints & Integrity (v5.0.0)\n`,
     ),
   );
 

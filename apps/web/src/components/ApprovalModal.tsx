@@ -65,7 +65,7 @@ export function ApprovalModal({
                 Action Requires Human Approval
               </h2>
               <p className="text-xs text-gray-300 font-sans">
-                Policy Gate: V0.2 Deterministic Safety Enforcement
+                Policy Gate: Deterministic Safety Enforcement
               </p>
             </div>
           </div>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { PolicyVersion } from "@agent-monitor/core";
 import { Shield, RotateCcw, RefreshCw, ToggleLeft, ToggleRight } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 export function PoliciesView() {
   const [versions, setVersions] = useState<PolicyVersion[]>([]);
@@ -13,7 +14,7 @@ export function PoliciesView() {
   const fetchVersions = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/policy/versions");
+      const res = await apiFetch("/policy/versions");
       if (res.ok) {
         const data = await res.json();
         const vList: PolicyVersion[] = data.versions || [];
@@ -43,7 +44,7 @@ export function PoliciesView() {
     }
     try {
       setActionLoading(true);
-      const res = await fetch(`/policy/versions/${versionNumber}/rollback`, {
+      const res = await apiFetch(`/policy/versions/${versionNumber}/rollback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actor: "operator-web" }),
@@ -59,7 +60,7 @@ export function PoliciesView() {
   const handleToggleRule = async (ruleId: string, currentEnabled: boolean) => {
     try {
       setActionLoading(true);
-      const res = await fetch(`/policy/rules/${encodeURIComponent(ruleId)}/toggle`, {
+      const res = await apiFetch(`/policy/rules/${encodeURIComponent(ruleId)}/toggle`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: !currentEnabled, actor: "operator-web" }),

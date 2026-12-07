@@ -1,6 +1,6 @@
 {
   "name": "@agent-monitor/server",
-  "version": "4.2.0",
+  "version": "5.0.0",
   "description": "SQLite WAL persistence, atomic approvals, and real-time SSE streaming server for Agent Monitor",
   "type": "module",
   "main": "./dist/index.js",
@@ -21,12 +21,24 @@
     "access": "public"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ssarthaks/agent-monitor.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://github.com/ssarthaks/agent-monitor#readme",
+  "bugs": {
+    "url": "https://github.com/ssarthaks/agent-monitor/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc",
     "clean": "rm -rf dist public"
   },
   "dependencies": {
-    "@agent-monitor/core": "^4.2.0",
+    "@agent-monitor/core": "^5.0.0",
     "better-sqlite3": "^11.8.1"
   },
   "devDependencies": {

@@ -44,6 +44,15 @@ export const DEFAULT_POLICY_RULES: PolicyRule[] = [
       "Accessing cloud credentials or secret tokens is blocked by security policy.",
   },
   {
+    id: "deny-monitor-state",
+    name: "Protect Agent Monitor's own audit database and state",
+    action: "file.*",
+    path: "**/.agent-monitor/**",
+    decision: "DENY",
+    reason:
+      "The agent may not read or modify Agent Monitor's audit database or state directory.",
+  },
+  {
     id: "deny-destructive-rm",
     name: "Block destructive recursive forced deletion",
     action: "process.exec",
@@ -121,6 +130,51 @@ export const DEFAULT_POLICY_RULES: PolicyRule[] = [
     command: "sudo *",
     decision: "ASK",
     reason: "Attempting privilege escalation (sudo) requires human approval.",
+  },
+  {
+    id: "ask-shell-env-access",
+    name: "Require approval for shell commands that reference .env files",
+    action: "process.exec",
+    command: "*.env*",
+    decision: "ASK",
+    reason:
+      "Shell commands that reference .env files can expose secrets that file tools are denied; human approval required.",
+  },
+  {
+    id: "ask-shell-ssh-access",
+    name: "Require approval for shell commands that reference SSH key material",
+    action: "process.exec",
+    command: "*.ssh/*",
+    decision: "ASK",
+    reason:
+      "Shell commands that reference ~/.ssh can expose private keys that file tools are denied; human approval required.",
+  },
+  {
+    id: "ask-shell-monitor-state",
+    name: "Require approval for shell access to Agent Monitor state",
+    action: "process.exec",
+    command: "*.agent-monitor/*",
+    decision: "ASK",
+    reason:
+      "Shell commands that touch Agent Monitor's audit database or state directory require human approval.",
+  },
+  {
+    id: "ask-policy-config-write",
+    name: "Require approval to modify the Agent Monitor policy file",
+    action: "file.write",
+    path: "agent-monitor.config.json",
+    decision: "ASK",
+    reason:
+      "Changing the Agent Monitor policy configuration requires human approval.",
+  },
+  {
+    id: "ask-policy-config-delete",
+    name: "Require approval to delete the Agent Monitor policy file",
+    action: "file.delete",
+    path: "agent-monitor.config.json",
+    decision: "ASK",
+    reason:
+      "Deleting the Agent Monitor policy configuration requires human approval.",
   },
   {
     id: "ask-mutated-tools",

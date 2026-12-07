@@ -23,7 +23,14 @@ import {
   runPolicyPresetListCommand,
   runPolicyPresetShowCommand,
   runPolicyPresetUseCommand,
+  runPolicyImportCommand,
+  runPolicyExportCommand,
 } from "./commands/policy-v4.js";
+import {
+  runAuthStatusCommand,
+  runAuthRotateCommand,
+  runAuthPairCommand,
+} from "./commands/auth.js";
 import {
   runIncidentsListCommand,
   runIncidentShowCommand,
@@ -50,9 +57,9 @@ const program = new Command();
 program
   .name("agent-monitor")
   .description(
-    "Agent Monitor — Production Control Plane & Security Operations for AI Agents (V4.2.0)",
+    "Agent Monitor — Production Control Plane & Security Operations for AI Agents (v5.0.0)",
   )
-  .version("4.2.0");
+  .version("5.0.0");
 
 // 1. Run Agent Task with Policy Monitoring
 program
@@ -144,12 +151,14 @@ program
   )
   .option("-w, --workspace <path>", "Workspace directory path", process.cwd())
   .option("--db <path>", "Custom SQLite database file path")
+  .option("-c, --config <path>", "Policy file imported when the database has no policy yet")
   .action(async (options) => {
     try {
       await runServerCommand({
         port: options.port,
         workspace: options.workspace,
         db: options.db,
+        config: options.config,
       });
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
@@ -181,7 +190,10 @@ policyCmd
     'Target file path to evaluate (e.g. ".env", "src/index.ts")',
   )
   .option("-w, --workspace <path>", "Workspace root path", process.cwd())
-  .option("--config <path>", "Custom agent-monitor.config.json path")
+  .option("--config <path>", "Preview this policy file instead of the active policy")
+  .option("--db <path>", "Custom SQLite database file path")
+  .option("--explain", "Show every matching rule in precedence order and why the winner was chosen")
+  .option("--json", "Output the full evaluation trace as machine-readable JSON")
   .action(async (options) => {
     try {
       await runPolicyCheckCommand({
@@ -190,6 +202,8 @@ policyCmd
         path: options.path,
         workspace: options.workspace,
         config: options.config,
+        explain: options.explain,
+        json: options.json,
       });
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
@@ -217,6 +231,7 @@ policyCmd
   .description("Rollback active security policy to a historical version")
   .option("-w, --workspace <path>", "Workspace root path", process.cwd())
   .option("--db <path>", "Custom SQLite database file path")
+  .option("--expect-revision <n>", "Fail unless the active policy is still at this revision")
   .option("--json", "Output pure machine-readable JSON format")
   .action(async (versionId, options) => {
     try {
@@ -232,6 +247,7 @@ policyCmd
   .description("Enable a policy rule by ID")
   .option("-w, --workspace <path>", "Workspace root path", process.cwd())
   .option("--db <path>", "Custom SQLite database file path")
+  .option("--expect-revision <n>", "Fail unless the active policy is still at this revision")
   .option("--json", "Output pure machine-readable JSON format")
   .action(async (ruleId, options) => {
     try {
@@ -247,6 +263,7 @@ policyCmd
   .description("Disable a policy rule by ID without deleting it")
   .option("-w, --workspace <path>", "Workspace root path", process.cwd())
   .option("--db <path>", "Custom SQLite database file path")
+  .option("--expect-revision <n>", "Fail unless the active policy is still at this revision")
   .option("--json", "Output pure machine-readable JSON format")
   .action(async (ruleId, options) => {
     try {
@@ -332,9 +349,45 @@ presetCmd
     }
   });
 
+policyCmd
+  .command("import [file]")
+  .description(
+    "Apply agent-monitor.config.json (or [file]) as the new active policy in the database",
+  )
+  .option("-w, --workspace <path>", "Workspace root path", process.cwd())
+  .option("--db <path>", "Custom SQLite database file path")
+  .option("--dry-run", "Show what would change without importing")
+  .option("--expect-revision <n>", "Fail unless the active policy is still at this revision")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (file, options) => {
+    try {
+      await runPolicyImportCommand({ ...options, file });
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+policyCmd
+  .command("export")
+  .description("Write the active policy from the database to agent-monitor.config.json")
+  .option("-w, --workspace <path>", "Workspace root path", process.cwd())
+  .option("--db <path>", "Custom SQLite database file path")
+  .option("-o, --output <path>", "Target file, or - for stdout")
+  .option("-f, --force", "Overwrite a file that differs from the active policy (a backup is kept)")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (options) => {
+    try {
+      await runPolicyExportCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
 presetCmd
   .command("use <presetName>")
-  .description("Apply a curated policy preset to agent-monitor.config.json")
+  .description("Apply a curated policy preset (writes agent-monitor.config.json and imports it)")
   .option("-w, --workspace <path>", "Workspace root path", process.cwd())
   .option("-f, --force", "Overwrite existing configuration without confirmation")
   .option("--json", "Output pure machine-readable JSON format")
@@ -355,7 +408,10 @@ program
   .option("-c, --command <command>", "Target command")
   .option("-p, --path <path>", "Target file path")
   .option("-w, --workspace <path>", "Workspace root", process.cwd())
-  .option("--config <path>", "Custom agent-monitor.config.json path")
+  .option("--config <path>", "Preview this policy file instead of the active policy")
+  .option("--db <path>", "Custom SQLite database file path")
+  .option("--explain", "Show every matching rule in precedence order and why the winner was chosen")
+  .option("--json", "Output the full evaluation trace as machine-readable JSON")
   .action(async (options) => {
     try {
       await runPolicyCheckCommand(options);
@@ -906,6 +962,51 @@ program
   .action(async (sessionId, options) => {
     try {
       await runRollbackCommand(sessionId, options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+// API authentication
+const authCmd = program
+  .command("auth")
+  .description("Manage the local API token and dashboard pairing");
+
+authCmd
+  .command("status")
+  .description("Show the API token file location, permissions and fingerprint (never the token)")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (options) => {
+    try {
+      await runAuthStatusCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+authCmd
+  .command("rotate")
+  .description("Generate a new API token (also recovers a missing or corrupt token); signs out dashboards")
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (options) => {
+    try {
+      await runAuthRotateCommand(options);
+    } catch (err: any) {
+      console.error(`\n❌ Error: ${err.message}`);
+      process.exit(1);
+    }
+  });
+
+authCmd
+  .command("pair")
+  .description("Get a single-use pairing code for the dashboard from the running server")
+  .option("-p, --port <port>", "Monitor Server API port", (val) => parseInt(val, 10))
+  .option("--json", "Output pure machine-readable JSON format")
+  .action(async (options) => {
+    try {
+      await runAuthPairCommand(options);
     } catch (err: any) {
       console.error(`\n❌ Error: ${err.message}`);
       process.exit(1);

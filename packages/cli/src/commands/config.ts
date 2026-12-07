@@ -91,7 +91,13 @@ export async function runConfigInitCommand(
     `  2. Test a policy rule:   ${pc.yellow('agent-monitor policy check --command "git push origin main"')}`,
   );
   console.log(
-    `  3. Run an agent task:    ${pc.yellow('agent-monitor run --task "Your task description"')}\n`,
+    `  3. Run an agent task:    ${pc.yellow('agent-monitor run --task "Your task description"')}`,
+  );
+  console.log(
+    pc.dim(`  The file is imported automatically only when this workspace has no policy yet.`),
+  );
+  console.log(
+    pc.dim(`  If Agent Monitor already ran here, apply edits with: agent-monitor policy import\n`),
   );
 }
 

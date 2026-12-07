@@ -1,6 +1,6 @@
 # `@agent-monitor/gateway`
 
-Universal Agent Control Boundary & Transparent Model Context Protocol (MCP) Stdio Proxy for Agent Monitor (V4.1.0).
+Universal Agent Control Boundary & Transparent Model Context Protocol (MCP) Stdio Proxy for Agent Monitor.
 
 ---
 

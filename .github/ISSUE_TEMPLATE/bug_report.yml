@@ -1,0 +1,81 @@
+name: Bug report
+description: Something does not work, including installation and MCP client problems.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security vulnerabilities must not be reported here**: follow [SECURITY.md](https://github.com/ssarthaks/agent-monitor/blob/main/SECURITY.md) instead.
+
+        Before submitting, please check [troubleshooting](https://github.com/ssarthaks/agent-monitor/blob/main/docs/troubleshooting.md). Remove tokens, secrets and private paths from anything you paste.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Installation
+        - Setup (`agent-monitor setup`) / MCP client config
+        - MCP proxy
+        - Policy decisions
+        - Dashboard / pairing / authentication
+        - Agent runner (`agent-monitor run`)
+        - CLI (other)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Include the exact error message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. agent-monitor setup --cursor
+        2. Restart Cursor
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Agent Monitor version
+      description: Output of `agent-monitor --version` (or `npx @agent-monitor/cli --version`)
+      placeholder: "5.0.0"
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js and npm versions
+      description: Output of `node --version` and `npm --version`
+      placeholder: "v22.11.0, 10.9.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and MCP server (if relevant)
+      placeholder: "Claude Desktop 1.x with @modelcontextprotocol/server-filesystem"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Output of `agent-monitor health --json`, relevant `[Agent Monitor]` lines from the MCP client's log, and your policy rules if a decision looks wrong. Redact anything private.
+      render: shell

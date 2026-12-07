@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { ensureGitIgnore, resolveStorageDir, resolveDatabasePath } from "../src/storage.js";
+import crypto from "node:crypto";
+import { ensureGitIgnore, resolveStorageDir, resolveDatabasePath, locateDatabasePath } from "../src/storage.js";
 
 describe("Storage & Git Exclusion Automation", () => {
   let tmpDir: string;
@@ -65,5 +66,22 @@ describe("Storage & Git Exclusion Automation", () => {
 
     const dbPath = resolveDatabasePath(tmpDir);
     expect(dbPath).toBe(path.join(dir, "data.db"));
+  });
+
+  it("locateDatabasePath finds the database without creating directories", () => {
+    const local = locateDatabasePath(tmpDir);
+    expect(local).toBe(path.join(tmpDir, ".agent-monitor", "data.db"));
+    expect(fs.existsSync(path.join(tmpDir, ".agent-monitor"))).toBe(false);
+    expect(locateDatabasePath(tmpDir, { db: "x.db" })).toBe(path.resolve("x.db"));
+  });
+
+  it("REGRESSION: locateDatabasePath follows global storage (health used a hard-coded local path)", () => {
+    process.env.AGENT_MONITOR_GLOBAL_STORAGE = "true";
+    const hash = crypto.createHash("sha256").update(tmpDir).digest("hex").slice(0, 16);
+    expect(locateDatabasePath(tmpDir)).toBe(
+      path.join(os.homedir(), ".agent-monitor", "workspaces", hash, "data.db"),
+    );
+    expect(locateDatabasePath(tmpDir)).toBe(resolveDatabasePath(tmpDir));
+    fs.rmSync(path.dirname(resolveDatabasePath(tmpDir)), { recursive: true, force: true });
   });
 });

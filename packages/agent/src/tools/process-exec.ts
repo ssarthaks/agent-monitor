@@ -8,6 +8,43 @@ import {
   truncateOutput,
 } from "./guardrails.js";
 
+/** Process groups of commands still running, killed if Agent Monitor exits first. */
+const activeProcessGroups = new Set<number>();
+let exitHookInstalled = false;
+
+function installExitHook(): void {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  process.once("exit", () => {
+    for (const pgid of activeProcessGroups) {
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {}
+    }
+  });
+}
+
+/**
+ * Sends a signal to the command and everything it spawned. On POSIX the shell
+ * runs in its own process group, so background jobs and pipelines are included.
+ */
+function signalCommandTree(
+  child: ReturnType<typeof spawn>,
+  signal: NodeJS.Signals,
+): void {
+  if (process.platform !== "win32" && child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Group already gone; fall back to the direct child.
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {}
+}
+
 export const runCommandTool: ToolDefinition<
   ProcessExecParams,
   ProcessExecResult
@@ -100,21 +137,34 @@ export const runCommandTool: ToolDefinition<
       const child = spawn(shell, shellArgs, {
         cwd: targetCwd,
         env: childEnv,
+        // Own process group on POSIX so a timeout can terminate the whole tree.
+        detached: !isWin,
       });
+
+      let exited = false;
+      let killTimer: NodeJS.Timeout | undefined;
+      child.once("exit", () => {
+        exited = true;
+        if (killTimer) clearTimeout(killTimer);
+      });
+      if (!isWin && child.pid) {
+        installExitHook();
+        activeProcessGroups.add(child.pid);
+      }
 
       const timer = setTimeout(() => {
         timedOut = true;
-        try {
-          child.kill("SIGTERM");
-          setTimeout(() => {
-            if (!child.killed) {
-              child.kill("SIGKILL");
-            }
-          }, 1000);
-        } catch {
-          // ignore
-        }
+        signalCommandTree(child, "SIGTERM");
+        // `child.killed` only means a signal was delivered, not that the process
+        // exited; escalate unconditionally unless we observed the exit.
+        killTimer = setTimeout(() => {
+          if (!exited) signalCommandTree(child, "SIGKILL");
+        }, 1000);
       }, timeoutMs);
+
+      const releaseGroup = () => {
+        if (child.pid) activeProcessGroups.delete(child.pid);
+      };
 
       child.stdout.on("data", (data) => {
         if (
@@ -136,6 +186,7 @@ export const runCommandTool: ToolDefinition<
 
       child.on("error", (err) => {
         clearTimeout(timer);
+        releaseGroup();
         const durationMs = Date.now() - startTime;
         resolve({
           command: params.command,
@@ -151,6 +202,12 @@ export const runCommandTool: ToolDefinition<
 
       child.on("close", (code) => {
         clearTimeout(timer);
+        if (killTimer) clearTimeout(killTimer);
+        if (timedOut && !isWin) {
+          // Reap any stragglers left in the group after the shell exited.
+          signalCommandTree(child, "SIGKILL");
+        }
+        releaseGroup();
         const durationMs = Date.now() - startTime;
 
         if (timedOut) {

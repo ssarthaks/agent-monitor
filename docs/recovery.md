@@ -1,4 +1,4 @@
-# Disaster Recovery & System Restoration Guide (V4.1.0)
+# Disaster Recovery & System Restoration Guide
 
 This guide provides procedures for recovering Agent Monitor after unexpected system crashes, storage corruption, network interruptions, or erroneous policy updates.
 

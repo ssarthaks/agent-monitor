@@ -7,6 +7,11 @@ export interface CanonicalAction {
   source: ActionSource;
   rawToolName: string;
   rawParams: Record<string, any>;
+  /**
+   * Every path-like argument of the call (path, paths[], source, destination, ...).
+   * Gateways must contain and policy-check all of them, not only `params.path`.
+   */
+  targetPaths: string[];
 }
 
 export interface NormalizerRule {

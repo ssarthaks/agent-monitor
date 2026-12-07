@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement, a new integration or a policy capability.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [roadmap](https://github.com/ssarthaks/agent-monitor/blob/main/docs/ROADMAP.md) and existing issues first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe your situation and what is hard or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: The behavior, command or integration you have in mind.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What are you doing today instead?
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: Agent or MCP client, operating system, and how you use Agent Monitor.
+      placeholder: "Cursor on Linux, filesystem and git MCP servers"

@@ -20,6 +20,11 @@ Commands:
   policy diff           Compute visual or JSON diff between two policy versions
   policy history        Show policy mutation and change audit history
   policy validate       Validate policy rules against safety schema, rule bounds, and consistency
+  policy import         Apply agent-monitor.config.json as the new active policy in the database
+  policy export         Write the active policy from the database to agent-monitor.config.json
+  auth status           Show the API token file, its permissions and fingerprint (never the token)
+  auth rotate           Generate a new API token (also the recovery path); signs out dashboards
+  auth pair             Get a single-use dashboard pairing code from the running server
   health                Run comprehensive system, database integrity, and server health diagnostics
   config init           Generate a starter agent-monitor.config.json file
   config validate       Validate syntax and rules of an agent-monitor.config.json file
@@ -89,6 +94,9 @@ agent-monitor server [options]
 - `-p, --port <number>`: Server listening port (default: `4040`).
 - `-w, --workspace <path>`: Workspace directory (default: `process.cwd()`).
 - `--db <path>`: Custom SQLite database path.
+- `-c, --config <path>`: Policy file imported when the database has no policy yet.
+
+The server binds to `127.0.0.1`. On an interactive terminal it prints a single-use dashboard pairing code; otherwise use `agent-monitor auth pair`. All API routes except `/health` require the API token or a paired dashboard session (see [security.md](security.md#d-local-api-authentication)).
 
 ### Examples
 
@@ -99,6 +107,31 @@ agent-monitor server
 # Start server on custom port
 agent-monitor server --port 8080
 ```
+
+---
+
+## `agent-monitor policy import` / `policy export`
+
+The active policy lives in the database and is shared by every process. The config file is imported automatically only on first start; after that, use these commands.
+
+```bash
+agent-monitor policy import [file] [--dry-run] [--expect-revision <n>] [-w <ws>] [--db <path>] [--json]
+agent-monitor policy export [-o <file>|-] [--force] [-w <ws>] [--db <path>] [--json]
+```
+
+- `import` shows the rule-level diff and creates a new, reversible policy version; running proxies and servers apply it on their next decision. Approvals pending under the previous revision can no longer be approved. Importing a file identical to the active policy does nothing.
+- `--expect-revision <n>` fails (no change) unless the active policy is still at revision `n`. It is also accepted by `policy enable`, `policy disable` and `policy rollback`.
+- `export` writes the active policy, keeping non-policy keys of an existing file. It refuses to overwrite a file that differs from the active policy unless `--force` is given, and then saves a `.bak.<timestamp>` copy first. `-o -` prints to stdout.
+
+## `agent-monitor auth`
+
+```bash
+agent-monitor auth status [--json]          # token path, permissions, fingerprint; exit 1 on problems
+agent-monitor auth rotate [--json]          # new token; old token and all dashboard sessions stop working
+agent-monitor auth pair [--port <n>] [--json]   # pairing code from the running server
+```
+
+The token is stored in `~/.agent-monitor/auth-token` (or `$AGENT_MONITOR_HOME/auth-token`) and is never printed. `kill`, `resume`, `tools`, `security flows` and `run` (when posting to an already running server) send it automatically. Before each such request the CLI checks that the server holds the same token (an HMAC challenge bound to the port), so a different program listening on the port never receives it.
 
 ---
 
@@ -117,12 +150,22 @@ agent-monitor policy check [options]
 - `-p, --path <string>`: Target file path to evaluate.
 - `-w, --workspace <path>`: Workspace root path.
 - `--config <path>`: Custom configuration path.
+- `--explain`: Show every matching rule in precedence order with its specificity breakdown, the default decision, the precedence order, path aliases and a suggested next step.
+- `--json`: Print the full evaluation trace (decision, risk, path aliases, matching rules, per-command segments) as JSON for scripts and CI.
+
+The dry run uses the same engine call (`PolicyEngine.explain`, which shares its code path with `evaluate`) and the same path aliases (decoded, absolute, symlink-resolved) as enforcement, so its decision matches what the runtime and MCP proxy would decide for the same input. Compound shell commands (`a && b`, `a | b`, `a; b`) always show a per-command breakdown.
 
 ### Examples
 
 ```bash
 # Test shell command
 agent-monitor policy check --command "git push origin main"
+
+# Why was this decided? Full precedence trace
+agent-monitor policy check --command "npm run test && git push origin main" --explain
+
+# Machine-readable result for CI
+agent-monitor policy check --action file.read --path "%2Eenv" --json | jq .decision
 
 # Test file read
 agent-monitor policy check --action file.read --path ".env"

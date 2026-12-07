@@ -5,6 +5,7 @@ import { SessionRepository } from "../src/db/repository.js";
 import { EventBus } from "../src/bus.js";
 import { MonitorServer } from "../src/app.js";
 import { ApprovalRequest, PolicyEngine } from "@agent-monitor/core";
+import { TEST_API_TOKEN, authFetch, bearer } from "./helpers/api-auth.js";
 
 describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
   let db: Database;
@@ -17,7 +18,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
     db = createDatabase(":memory:");
     repo = new SessionRepository(db);
     bus = new EventBus();
-    server = new MonitorServer({
+    server = new MonitorServer({ auth: { token: TEST_API_TOKEN },
       port: 0,
       repository: repo,
       eventBus: bus,
@@ -46,7 +47,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
   });
 
   it("GET /policy returns active policy rules and defaults", async () => {
-    const res = await fetch(`${serverUrl}/policy`);
+    const res = await authFetch(`${serverUrl}/policy`);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.default).toBe("ALLOW");
@@ -54,7 +55,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
   });
 
   it("POST /policy/evaluate performs dry-run evaluation without executing action", async () => {
-    const res = await fetch(`${serverUrl}/policy/evaluate`, {
+    const res = await authFetch(`${serverUrl}/policy/evaluate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -88,13 +89,13 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
     repo.createApproval(approval);
 
     // 1. GET /approvals/:id
-    const resGet = await fetch(`${serverUrl}/approvals/app_http_01`);
+    const resGet = await authFetch(`${serverUrl}/approvals/app_http_01`);
     expect(resGet.status).toBe(200);
     const getData = await resGet.json();
     expect(getData.approval.status).toBe("pending");
 
     // 2. POST /approvals/:id/approve
-    const resApprove = await fetch(
+    const resApprove = await authFetch(
       `${serverUrl}/approvals/app_http_01/approve`,
       {
         method: "POST",
@@ -108,7 +109,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
     expect(approveData.approval.status).toBe("approved");
 
     // 3. Duplicate POST /approvals/:id/deny -> 409 Conflict
-    const resConflict = await fetch(`${serverUrl}/approvals/app_http_01/deny`, {
+    const resConflict = await authFetch(`${serverUrl}/approvals/app_http_01/deny`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resolvedBy: "user_cli" }),
@@ -133,7 +134,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
       createdAt: Date.now(),
     });
 
-    const res = await fetch(`${serverUrl}/sessions/ses_api_01/approvals`);
+    const res = await authFetch(`${serverUrl}/sessions/ses_api_01/approvals`);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.approvals.length).toBe(1);
@@ -142,7 +143,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
 
   it("blocks untrusted cross-origin requests with 403 Forbidden", async () => {
     // 1. Cross-origin request from an untrusted site (e.g. evil.com)
-    const resEvil = await fetch(`${serverUrl}/policy`, {
+    const resEvil = await authFetch(`${serverUrl}/policy`, {
       headers: { Origin: "https://evil.com" },
     });
     expect(resEvil.status).toBe(403);
@@ -151,7 +152,7 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
     expect(resEvil.headers.get("Access-Control-Allow-Origin")).toBeNull();
 
     // 2. Preflight OPTIONS from evil.com
-    const resOptions = await fetch(
+    const resOptions = await authFetch(
       `${serverUrl}/approvals/app_http_01/approve`,
       {
         method: "OPTIONS",
@@ -160,13 +161,20 @@ describe("Server REST APIs for Approvals & Policy (Phase D)", () => {
     );
     expect(resOptions.status).toBe(403);
 
-    // 3. Allowed localhost origin
-    const resLocal = await fetch(`${serverUrl}/policy`, {
+    // 3. Another localhost port is not trusted by default (any local
+    //    process can serve a page there); only the server's own origin and
+    //    configured origins are (see api-auth.test.ts for the allowlist).
+    const resOtherPort = await authFetch(`${serverUrl}/policy`, {
       headers: { Origin: "http://localhost:3000" },
     });
+    expect(resOtherPort.status).toBe(403);
+    expect(resOtherPort.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    // 4. Same-origin request (the dashboard served by this server)
+    const resLocal = await authFetch(`${serverUrl}/policy`, {
+      headers: { Origin: serverUrl },
+    });
     expect(resLocal.status).toBe(200);
-    expect(resLocal.headers.get("Access-Control-Allow-Origin")).toBe(
-      "http://localhost:3000",
-    );
+    expect(resLocal.headers.get("Access-Control-Allow-Origin")).toBe(serverUrl);
   });
 });

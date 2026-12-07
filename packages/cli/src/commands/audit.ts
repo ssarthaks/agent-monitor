@@ -110,7 +110,7 @@ export async function runAuditVerifyCommand(
     if (allValid) {
       console.log(
         pc.green(
-          "✓ Audit trail integrity cryptographically verified. Zero tampering detected.\n",
+          "✓ Hash chain verified: no gaps, reordering or edited events found. (The chain is unkeyed: a process that can write the database could rebuild it. See SECURITY_ASSESSMENT.md, AM-23.)\n",
         ),
       );
     } else {

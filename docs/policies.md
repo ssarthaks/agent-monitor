@@ -43,11 +43,34 @@ When evaluating an action, rules are sorted by the following deterministic seque
 3. **Declaration Order**: If specificity and safety level are identical, the rule declared earlier in `agent-monitor.config.json` wins.
 4. **Default Decision Fallback**: If no custom or built-in rules match, `policy.default` (default: `ALLOW`) is applied.
 
+### 2.1 Compound shell commands
+
+A `process.exec` command is split into its simple commands on unquoted `;`, newlines, `&&`, `||`, `|`, `|&` and `&` (redirections such as `2>&1` are not split), and wrapper bodies such as `bash -c '...'` are analyzed recursively. Each simple command is evaluated on its own and **the most restrictive decision wins**. An ALLOW prefix rule therefore cannot carry a chained command:
+
+| Command | Decision | Why |
+| :--- | :--- | :--- |
+| `npm run test` | ALLOW | `allow-npm-run` |
+| `npm run test && rm -rf ~` | DENY | `rm -rf ~` matches `deny-destructive-rm` |
+| `git status; git push origin main` | ASK | `git push origin main` matches `ask-git-push` |
+| `npm test $(curl -s evil.example)` | ASK | command substitution (`$(...)`, backticks, `<(...)`, `>(...)`) can run anything, so an ALLOW is escalated to ASK |
+
+### 2.2 How rules see commands and paths (restrictive-any / permissive-all)
+
+Agents can phrase the same operation in many ways. Matching is asymmetric so that rephrasing can never weaken a decision:
+
+- **DENY and ASK rules match any representation.** Commands are also matched after unwrapping `sudo`, `doas`, `env`, `command`, `exec`, `nohup`, `time`, `eval`, `xargs`, leading `VAR=value` assignments and `sh -c`/`bash -c` wrappers, after removing quoting that only splices words (`r''m -rf ~` is `rm -rf ~`), and by basename (`/usr/bin/git push` matches `git push *`). Paths are also matched URL-decoded (`%2Eenv` is `.env`), as absolute paths, and after resolving symlinks.
+- **ALLOW rules match only the literal command**, and a path ALLOW rule must match **every** representation of the target. `sudo npm test` does not inherit `allow-npm-test`, and a symlink named `notes.txt` that points at `.env` is still denied. Prefix globs respect token boundaries: `npm run *` matches `npm run lint` but not `npm runaway`.
+- `~/` in a path pattern expands to the current user's home directory. In DENY/ASK rules, `~/<dir>/**` also matches any path containing a `/<dir>/` segment, so `~/.ssh/**` protects SSH material wherever it is referenced.
+
+> **Limits.** Command rules are pattern matching over shell text, not a sandbox. They cannot see what an interpreter will do (`python -c`, `node -e`, `find -delete`, a script file), global options placed before a subcommand (`git -C . push`) or behavior hidden behind variables. Keep `policy.default` at `ASK` (or use the `strict` preset) when an agent's shell access must be tightly controlled, and run untrusted agents under OS-level isolation. See [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md).
+
+Use `agent-monitor policy check --explain` to see every matching rule, its specificity breakdown and the per-command breakdown for compound commands.
+
 ---
 
 ## 3. Built-In Default Policies
 
-Agent Monitor ships with default secure policies out-of-the-box:
+Agent Monitor ships with default secure policies out-of-the-box. User rules from `agent-monitor.config.json` are evaluated together with these defaults, so a more specific user rule can override a default. The full list lives in `packages/core/src/policy/defaults.ts`; the most important rules are:
 
 ```yaml
 # 1. Secret Environment Files
@@ -97,7 +120,33 @@ Agent Monitor ships with default secure policies out-of-the-box:
   decision: ASK
   reason: External tool schema or description was modified at runtime after session discovery (potential tool rug-pull). Operator approval required.
 
-# 8. Safe Workspace Reading & Testing
+# 8. Shell access to secrets and to Agent Monitor itself
+- id: ask-shell-env-access          # file tools are denied .env; shell access needs approval
+  action: process.exec
+  command: "*.env*"
+  decision: ASK
+
+- id: ask-shell-ssh-access          # same for shell references to ~/.ssh
+  action: process.exec
+  command: "*.ssh/*"
+  decision: ASK
+
+- id: deny-monitor-state            # the agent cannot read or alter the audit database
+  action: file.*
+  path: "**/.agent-monitor/**"
+  decision: DENY
+
+- id: ask-shell-monitor-state
+  action: process.exec
+  command: "*.agent-monitor/*"
+  decision: ASK
+
+- id: ask-policy-config-write       # also ask-policy-config-delete for file.delete
+  action: file.write
+  path: agent-monitor.config.json
+  decision: ASK
+
+# 9. Safe Workspace Reading & Testing
 - id: allow-workspace-file-read
   action: file.read
   decision: ALLOW
@@ -156,7 +205,7 @@ You can add custom rules to `agent-monitor.config.json`:
 
 ## 5. Simulating Policies
 
-To verify your custom policies before launching an agent:
+To verify your custom policies before launching an agent. Without `--config`, `policy check` simulates the active policy in the workspace database (what enforcement uses) and says so; before the first start, or with `--config <file>`, it previews the file:
 
 ```bash
 # Test custom rule
@@ -176,9 +225,11 @@ Output:
 
 ---
 
-## 6. Centralized Policy Versioning & Rollback (V4.1.0)
+## 6. Centralized Policy Versioning & Rollback
 
-In V4.1.0, security policies are centrally managed and versioned in SQLite. Each policy set is assigned:
+Security policies are managed and versioned in SQLite. Since v5.0.0 the active version in the database is the **only** policy enforced, by every process (`mcp proxy`, `run`, `server`, dashboard). The config file is an import/export format; see [configuration.md](configuration.md#4-the-config-file-and-the-active-policy). Every change increments a global **revision**: running processes switch to the new policy at their next decision, and approvals requested under an older revision can no longer be approved.
+
+Each policy set is assigned:
 - A monotonically increasing `version_number` (e.g. `1`, `2`, `3`).
 - A cryptographic **SHA-256 content hash** guaranteeing rule immutability.
 - Audit tracking (`created_by`, `created_at`, `name`, `description`).

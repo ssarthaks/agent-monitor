@@ -1,6 +1,6 @@
 {
   "name": "@agent-monitor/core",
-  "version": "4.2.0",
+  "version": "5.0.0",
   "description": "Core domain schema, event types, deterministic risk engine, and policy engine for Agent Monitor",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,6 +20,18 @@
     "access": "public"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ssarthaks/agent-monitor.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/ssarthaks/agent-monitor#readme",
+  "bugs": {
+    "url": "https://github.com/ssarthaks/agent-monitor/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc",
     "clean": "rm -rf dist"

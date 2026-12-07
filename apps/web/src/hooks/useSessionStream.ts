@@ -15,6 +15,7 @@ import {
   DEMO_EVENTS_MAP,
   isDemoSessionId,
 } from "../demo/scenarios";
+import { apiFetch, openEventStream } from "../lib/api";
 
 export interface ActionItem {
   actionId: string;
@@ -66,7 +67,7 @@ export function useSessionStream(targetSessionId?: string | null) {
   useEffect(() => {
     async function loadSessions() {
       try {
-        const res = await fetch(`${serverBase}/sessions?limit=50`);
+        const res = await apiFetch(`${serverBase}/sessions?limit=50`);
         if (res.ok) {
           const data = await res.json();
           const loaded: AgentSession[] = data.sessions || [];
@@ -120,9 +121,9 @@ export function useSessionStream(targetSessionId?: string | null) {
     async function fetchSessionData() {
       try {
         const [resSession, resEvents, resApprovals] = await Promise.all([
-          fetch(`${serverBase}/sessions/${activeSessionId}`),
-          fetch(`${serverBase}/sessions/${activeSessionId}/events`),
-          fetch(`${serverBase}/sessions/${activeSessionId}/approvals`),
+          apiFetch(`${serverBase}/sessions/${activeSessionId}`),
+          apiFetch(`${serverBase}/sessions/${activeSessionId}/events`),
+          apiFetch(`${serverBase}/sessions/${activeSessionId}/approvals`),
         ]);
 
         if (!resSession.ok) throw new Error("Session not found");
@@ -159,7 +160,7 @@ export function useSessionStream(targetSessionId?: string | null) {
 
     // B. Real-Time SSE Stream
     const sseUrl = `${serverBase}/events/stream?sessionId=${activeSessionId}`;
-    const es = new EventSource(sseUrl);
+    const es = openEventStream(sseUrl);
     eventSourceRef.current = es;
 
     es.onopen = () => {
@@ -209,7 +210,7 @@ export function useSessionStream(targetSessionId?: string | null) {
     const pollInterval = setInterval(async () => {
       if (!isMounted) return;
       try {
-        const resEvents = await fetch(
+        const resEvents = await apiFetch(
           `${serverBase}/sessions/${activeSessionId}/events?afterSeq=${lastSeqRef.current}`,
         );
         if (resEvents.ok) {
@@ -220,7 +221,7 @@ export function useSessionStream(targetSessionId?: string | null) {
           }
         }
 
-        const resSession = await fetch(
+        const resSession = await apiFetch(
           `${serverBase}/sessions/${activeSessionId}`,
         );
         if (resSession.ok) {
@@ -230,7 +231,7 @@ export function useSessionStream(targetSessionId?: string | null) {
           }
         }
 
-        const resApprovals = await fetch(
+        const resApprovals = await apiFetch(
           `${serverBase}/sessions/${activeSessionId}/approvals`,
         );
         if (resApprovals.ok) {
@@ -409,7 +410,7 @@ export function useSessionStream(targetSessionId?: string | null) {
       }
 
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `${serverBase}/approvals/${approvalId}/approve`,
           {
             method: "POST",
@@ -423,6 +424,17 @@ export function useSessionStream(targetSessionId?: string | null) {
           setApprovals((prev) =>
             prev.map((a) => (a.id === approvalId ? data.approval : a)),
           );
+        } else if (res.status === 409) {
+          // The policy changed after the request was made: the server
+          // resolved it as denied; the agent must re-request under the new policy.
+          const data = await res.json().catch(() => ({}));
+          if (data.policyRevisionChanged && data.approval) {
+            setPendingApproval((prev) => (prev?.id === approvalId ? null : prev));
+            setApprovals((prev) =>
+              prev.map((a) => (a.id === approvalId ? data.approval : a)),
+            );
+            setError(data.error);
+          }
         }
       } catch (err) {
         console.error("Failed to approve request:", err);
@@ -482,7 +494,7 @@ export function useSessionStream(targetSessionId?: string | null) {
       }
 
       try {
-        const res = await fetch(`${serverBase}/approvals/${approvalId}/deny`, {
+        const res = await apiFetch(`${serverBase}/approvals/${approvalId}/deny`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ resolvedBy: "user_browser" }),
@@ -511,7 +523,7 @@ export function useSessionStream(targetSessionId?: string | null) {
         return;
       }
       try {
-        const res = await fetch(`${serverBase}/sessions/${session.id}/kill`, {
+        const res = await apiFetch(`${serverBase}/sessions/${session.id}/kill`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reason, activatedBy: "web_operator" }),
@@ -533,7 +545,7 @@ export function useSessionStream(targetSessionId?: string | null) {
       return;
     }
     try {
-      const res = await fetch(`${serverBase}/sessions/${session.id}/resume`, {
+      const res = await apiFetch(`${serverBase}/sessions/${session.id}/resume`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resumedBy: "web_operator" }),
@@ -670,5 +682,6 @@ export function useSessionStream(targetSessionId?: string | null) {
     killSession,
     resumeSession,
     isDemoMode: Boolean(isDemoSessionId(activeSessionId)),
+    serverBase,
   };
 }

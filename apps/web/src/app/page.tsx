@@ -11,6 +11,7 @@ import { ApprovalModal } from "@/components/ApprovalModal";
 import { IncidentsView } from "@/components/IncidentsView";
 import { McpSourcesView } from "@/components/McpSourcesView";
 import { PoliciesView } from "@/components/PoliciesView";
+import { PairingBanner } from "@/components/PairingBanner";
 import {
   MessageSquare,
   Bot,
@@ -49,6 +50,7 @@ function DashboardContent() {
     killSession,
     resumeSession,
     isDemoMode,
+    serverBase,
   } = useSessionStream(selectedSessionId);
 
   useEffect(() => {
@@ -89,12 +91,14 @@ function DashboardContent() {
         onSelectTab={setActiveTab}
       />
 
+      <PairingBanner serverBase={serverBase} />
+
       {isDemoMode && (
         <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-wrap items-center justify-between gap-2 shadow-xs">
           <div className="flex items-center gap-2">
             <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
             <span className="font-semibold">
-              Live Demo Playground (v4.2.1) — Real-Time Simulation Active
+              Live Demo Playground — Real-Time Simulation Active
             </span>
             <span className="text-emerald-700 hidden md:inline">
               • Test interactive approvals, kill switch, and tamper-evident audit logs directly in the browser
@@ -156,7 +160,7 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* Human Approval Modal (V0.2 Policy Gate) */}
+      {/* Human Approval Modal (Policy Gate) */}
       {pendingApproval && (
         <ApprovalModal
           approval={pendingApproval}
@@ -182,15 +186,6 @@ function DashboardContent() {
         <PoliciesView />
       ) : (
         <>
-          {/* Metric summary counters */}
-          <MetricCards
-            actions={actions}
-            session={session}
-            events={events}
-            activeFilter={activeMetricFilter}
-            onSelectFilter={setActiveMetricFilter}
-          />
-
           {/* Welcome Screen or Live Timeline/Inspector */}
           {!session && actions.length === 0 ? (
             <div className="flex-1 px-4 sm:px-6 py-6 sm:py-10 flex items-center justify-center">
