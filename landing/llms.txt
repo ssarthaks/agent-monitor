@@ -23,11 +23,13 @@ Prefix any stdio MCP server command with `npx -y @agent-monitor/cli mcp proxy --
   "mcpServers": {
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
+      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--workspace", "/path/to/project", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
     }
   }
 }
 ```
+
+Set `--workspace` to the project folder. MCP clients often start servers from `/` or the home folder, and file containment then covers everything inside it.
 
 Remote (URL-based) MCP servers are not wrapped; only stdio servers are proxied.
 
@@ -42,6 +44,14 @@ Rules live in `agent-monitor.config.json` (`npx @agent-monitor/cli config init`)
 ## OWASP Agentic Top 10 (2026)
 
 Covers ASI01–ASI05, ASI08 and ASI10 at the action layer; ASI09 partially (approval UX + context-hash binding); ASI06 and ASI07 are out of scope. Full table in llms-full.txt.
+
+## Guides
+
+- [MCP proxy and security](https://agent-monitor.sarthaksharma.com.np/mcp-proxy): what a proxy checks, a security checklist, and its limits
+- [Setup: Claude Desktop and Cursor](https://agent-monitor.sarthaksharma.com.np/setup): wrap your MCP servers, check that it works, and undo it
+- [Policy file](https://agent-monitor.sarthaksharma.com.np/policy-file): a tested example, every field, and the gaps to close
+- [OWASP agentic risks](https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10): risk by risk: covered, partial, or left to you
+- [Kill switch and audit log](https://agent-monitor.sarthaksharma.com.np/kill-switch-audit-log): stop a session, block a server, and check the record
 
 ## Docs
 

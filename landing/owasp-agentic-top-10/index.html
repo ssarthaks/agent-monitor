@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OWASP Agentic Top 10: What Agent Monitor Covers</title>
+    <meta
+      name="description"
+      content="An honest map of Agent Monitor to the OWASP Top 10 for Agentic Applications (2026): what is covered, what isn&#x27;t, and what you still have to do."
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1"
+    />
+    <meta name="theme-color" content="#D46A43" />
+
+    <meta
+      name="google-site-verification"
+      content="0uGXosxL_QHRsrdQ7A5tkZywVgx2nDmrny7dx_fUSlM"
+    />
+    <!-- Absolute canonical so Vercel preview URLs never compete with the main domain -->
+    <link rel="canonical" href="https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10" />
+
+    <!-- Favicons (from logo.png) -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Agent Monitor" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10" />
+    <meta property="og:title" content="OWASP Agentic Top 10: What Agent Monitor Covers" />
+    <meta
+      property="og:description"
+      content="An honest map of Agent Monitor to the OWASP Top 10 for Agentic Applications (2026): what is covered, what isn&#x27;t, and what you still have to do."
+    />
+    <meta property="og:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+    />
+    <meta property="article:modified_time" content="2026-12-23" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OWASP Agentic Top 10: What Agent Monitor Covers" />
+    <meta
+      name="twitter:description"
+      content="An honest map of Agent Monitor to the OWASP Top 10 for Agentic Applications (2026): what is covered, what isn&#x27;t, and what you still have to do."
+    />
+    <meta name="twitter:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+    />
+
+    <!-- Structured data: breadcrumb and article -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10#breadcrumb",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Agent Monitor",
+                "item": "https://agent-monitor.sarthaksharma.com.np/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "OWASP agentic risks",
+                "item": "https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10"
+              }
+            ]
+          },
+          {
+            "@type": "TechArticle",
+            "@id": "https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10#article",
+            "headline": "How Agent Monitor maps to the OWASP Top 10 for agentic applications",
+            "description": "An honest map of Agent Monitor to the OWASP Top 10 for Agentic Applications (2026): what is covered, what isn't, and what you still have to do.",
+            "url": "https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10",
+            "mainEntityOfPage": "https://agent-monitor.sarthaksharma.com.np/owasp-agentic-top-10",
+            "image": "https://agent-monitor.sarthaksharma.com.np/og-image.png",
+            "datePublished": "2026-12-23",
+            "dateModified": "2026-12-23",
+            "inLanguage": "en",
+            "author": {
+              "@type": "Person",
+              "name": "Sarthak Sharma",
+              "url": "https://github.com/ssarthaks"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Sarthak Labs",
+              "url": "https://www.sarthaksharma.com.np/creations"
+            },
+            "about": {
+              "@type": "SoftwareApplication",
+              "name": "Agent Monitor",
+              "url": "https://agent-monitor.sarthaksharma.com.np/",
+              "softwareVersion": "5.0.0",
+              "applicationCategory": "SecurityApplication",
+              "operatingSystem": "macOS, Linux",
+              "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "USD"
+              }
+            }
+          }
+        ]
+      }
+    </script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              alabaster: {
+                DEFAULT: "#FAFAFA",
+                surface: "#FFFFFF",
+                muted: "#F4F4F6",
+                elevated: "#EEEEF1",
+                border: "#E2E4E9",
+                borderDark: "#D0D3DB",
+              },
+              ink: {
+                DEFAULT: "#2B2D42",
+                dark: "#1B1D2C",
+                surface: "#353852",
+                muted: "#5D617A",
+                faint: "#8D92A8",
+              },
+              terracotta: {
+                DEFAULT: "#D46A43",
+                hover: "#E27D60",
+                light: "#FDF3EF",
+                border: "#F7CABA",
+              },
+            },
+            fontFamily: {
+              sans: [
+                "Inter",
+                "-apple-system",
+                "BlinkMacSystemFont",
+                "Segoe UI",
+                "Roboto",
+                "sans-serif",
+              ],
+              mono: [
+                "JetBrains Mono",
+                "Fira Code",
+                "ui-monospace",
+                "Menlo",
+                "monospace",
+              ],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- Google Fonts & Lucide Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+      body {
+        background-color: #fafafa;
+        color: #2b2d42;
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      ::selection {
+        background-color: #d46a43;
+        color: #fafafa;
+      }
+      /* Keep CLI flags literal: JetBrains Mono ligatures render "--" as a dash */
+      .font-mono,
+      code,
+      pre {
+        font-variant-ligatures: none;
+      }
+      /* Hide native disclosure markers on custom <summary> rows */
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      /* Clean, subtle dot pattern */
+      .subtle-dots {
+        background-image: radial-gradient(#d0d3db 0.75px, transparent 0.75px);
+        background-size: 24px 24px;
+      }
+    </style>
+    <link rel="stylesheet" href="/guide.css" />
+  </head>
+  <body
+    class="selection:bg-terracotta selection:text-white antialiased text-ink min-h-screen"
+  >
+    <!-- Subtle Ambient Background Pattern -->
+    <div
+      class="fixed inset-0 subtle-dots opacity-40 pointer-events-none z-0"
+    ></div>
+
+    <!-- STICKY HEADER -->
+    <header
+      class="sticky top-0 z-50 backdrop-blur-md bg-alabaster/90 border-b border-alabaster-border"
+    >
+      <div
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between"
+      >
+        <!-- Logo -->
+        <a href="/" class="flex items-center gap-3">
+          <img
+            src="/logo.png"
+            alt=""
+            width="32"
+            height="32"
+            class="w-8 h-8 shrink-0"
+          />
+          <div class="flex items-center gap-2">
+            <span
+              class="font-bold text-ink tracking-tight text-sm sm:text-base font-sans"
+              >AGENT MONITOR</span
+            >
+            <span
+              class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-terracotta-light text-terracotta border border-terracotta-border"
+              >v5.0.0</span
+            >
+          </div>
+        </a>
+
+        <!-- Desktop Nav -->
+        <nav
+          class="hidden md:flex items-center gap-7 xl:gap-5 text-xs font-medium text-ink-muted"
+        >
+          <a href="/#why" class="hover:text-ink transition-colors"
+            >Runtime vs Prompt</a
+          >
+          <a href="/#simulator" class="hover:text-ink transition-colors"
+            >Interactive Simulator</a
+          >
+          <a href="/#pipeline" class="hover:text-ink transition-colors"
+            >14-Stage Invariant</a
+          >
+          <a href="/#owasp" class="hover:text-ink transition-colors">OWASP</a>
+          <a href="/#features" class="hover:text-ink transition-colors"
+            >Features</a
+          >
+          <a href="/#architecture" class="hover:text-ink transition-colors"
+            >Architecture</a
+          >
+          <a href="/#quickstart" class="hover:text-ink transition-colors"
+            >Quickstart</a
+          >
+          <a
+            href="/#guides"
+            class="hidden xl:inline hover:text-ink transition-colors"
+            >Guides</a
+          >
+        </nav>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2.5">
+          <a
+            href="https://github.com/ssarthaks/agent-monitor"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-alabaster-border bg-white hover:bg-alabaster-muted text-ink shadow-sm transition-all"
+          >
+            <svg
+              class="w-3.5 h-3.5 fill-current shrink-0"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@agent-monitor/cli"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-md bg-terracotta hover:bg-terracotta-hover text-white shadow-sm transition-all"
+          >
+            <i data-lucide="package" class="w-3.5 h-3.5"></i>
+            <span>npm</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="relative z-10 px-4 sm:px-6 lg:px-8 pt-10 pb-16">
+      <div class="max-w-3xl mx-auto">
+        <nav aria-label="Breadcrumb">
+          <ol class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+            <li><a href="/" class="font-medium hover:text-ink transition-colors">Agent Monitor</a></li>
+            <li aria-hidden="true">/</li>
+            <li aria-current="page" class="text-ink">OWASP agentic risks</li>
+          </ol>
+        </nav>
+
+        <article class="mt-6">
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink leading-tight">
+            How Agent Monitor maps to the OWASP Top 10 for agentic applications
+          </h1>
+          <p class="mt-3 text-xs text-ink-muted">
+            By
+            <a
+              href="https://www.sarthaksharma.com.np"
+              target="_blank"
+              rel="author noopener"
+              class="font-medium text-ink hover:text-terracotta transition-colors"
+              >Sarthak Sharma</a
+            >, who makes Agent Monitor. Last checked
+            <time datetime="2026-12-23">23 December 2026</time> against version 5.0.0.
+          </p>
+
+          <div class="guide mt-8">
+            <p class="lead">
+              The OWASP Top 10 for Agentic Applications lists the ten biggest risks of AI agents that can act on their
+              own. Agent Monitor has a control for seven of them, helps partly with one, and does nothing for two. This
+              page says which is which, and what is left for you to do.
+            </p>
+            <p>
+              This is our own mapping. OWASP hasn't reviewed or certified it. The names come from the
+              <a href="https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/" target="_blank" rel="noopener noreferrer">2026 edition of the list</a>.
+            </p>
+
+            <h2>How to read the table</h2>
+            <p>
+              <strong>Covered</strong> means there is a check at the moment the agent tries to do something. It doesn't
+              mean the risk is gone. Every row is also true only for actions that go through Agent Monitor, which means
+              MCP servers you wrapped, its own agent runner, or code that uses its SDK.
+            </p>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Risk</th>
+                    <th scope="col">Coverage</th>
+                    <th scope="col">What Agent Monitor does</th>
+                    <th scope="col">What is left for you</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">ASI01<br />Agent Goal Hijack</th>
+                    <td>Covered</td>
+                    <td>A tricked agent still has to act. Each action is checked by fixed rules that the model can't change by talking.</td>
+                    <td>Harmful text still reaches the model. Actions your rules allow still run.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI02<br />Tool Misuse and Exploitation</th>
+                    <td>Covered</td>
+                    <td>Blocks or asks about risky calls such as <code>rm -rf</code>, <code>git push</code> and <code>curl</code>.</td>
+                    <td>Write rules for the tools you use. Anything unmatched is allowed by default.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI03<br />Identity and Privilege Abuse</th>
+                    <td>Covered</td>
+                    <td>Asks before <code>sudo</code>, blocks file tools from <code>.env</code> and SSH keys, and hides known kinds of secrets in results.</td>
+                    <td>Give each server a small token of its own.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI04<br />Agentic Supply Chain Vulnerabilities</th>
+                    <td>Covered</td>
+                    <td>Notices when a tool's definition changes during a session and asks. You can quarantine a server.</td>
+                    <td>Check a server before you install it, and pin its version.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI05<br />Unexpected Code Execution</th>
+                    <td>Covered</td>
+                    <td>Checks shell commands and keeps file paths inside the project folder.</td>
+                    <td>Isolate the agent. This isn't a sandbox.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI06<br />Memory and Context Poisoning</th>
+                    <td>Not covered</td>
+                    <td>Nothing for memory or document stores. A bad action that follows is still checked.</td>
+                    <td>Control what goes into memory and search indexes.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI07<br />Insecure Inter-Agent Communication</th>
+                    <td>Not covered</td>
+                    <td>Doesn't see messages between agents, only their tool calls.</td>
+                    <td>Authenticate agents to each other.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI08<br />Cascading Failures</th>
+                    <td>Covered</td>
+                    <td>Limits calls to 120 a minute, asks when the same failure repeats, and has a kill switch.</td>
+                    <td>Plan what happens in other systems after a stop.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI09<br />Human-Agent Trust Exploitation</th>
+                    <td>Partial</td>
+                    <td>The approval screen shows the real action and the rule, not the agent's story about it.</td>
+                    <td>Read before you approve. A tired person can approve anything.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">ASI10<br />Rogue Agents</th>
+                    <td>Covered</td>
+                    <td>You can stop a session, and its actions are in the log.</td>
+                    <td>Someone has to notice. Nothing stops a session on its own.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h2>Where "covered" is thinner than it sounds</h2>
+            <p>
+              These limits are in the project's own
+              <a href="https://github.com/ssarthaks/agent-monitor/blob/main/docs/SECURITY_ASSESSMENT.md" target="_blank" rel="noopener noreferrer">security assessment</a>.
+              It is a self-assessment and not an outside audit. The codes in brackets are its finding numbers.
+            </p>
+            <ul>
+              <li>
+                <strong>Supply chain (AM-22).</strong> A changed tool is noticed only while a session is running. If a
+                server changes its tools between today and tomorrow, there is no warning yet.
+              </li>
+              <li>
+                <strong>Code execution (AM-24).</strong> The default answer is ALLOW. <code>python -c</code>,
+                <code>node -e</code> and <code>find . -delete</code> run without a question unless you add rules or use
+                the <code>strict</code> preset.
+              </li>
+              <li>
+                <strong>Secrets (AM-25).</strong> Hiding secrets works by pattern. Google API keys, npm tokens and
+                Hugging Face tokens aren't recognized in version 5.0.0.
+              </li>
+              <li>
+                <strong>Audit log (AM-23).</strong> The log shows edits, but a program with write access to the database
+                could rebuild the whole chain. See <a href="/kill-switch-audit-log">what the log can and can't prove</a>.
+              </li>
+              <li>
+                <strong>Your own user account.</strong> A program that runs as you can read Agent Monitor's token and
+                database. Only a separate user, a container or a virtual machine solves that.
+              </li>
+            </ul>
+
+            <h2>Using this list for a review</h2>
+            <p>If you have to show how an agent is controlled, these commands give you something to attach:</p>
+            <ol>
+              <li>
+                <code>agent-monitor policy export</code> writes the active rules to the policy file. If the file is
+                different, it stops, and you can add <code>--force</code>.
+              </li>
+              <li>
+                <code>agent-monitor policy check --command "..." --json</code> shows the answer for one action and why.
+              </li>
+              <li>
+                <code>agent-monitor audit export --output log.json</code> saves the recorded events.
+              </li>
+            </ol>
+            <p>
+              Then write down the two rows that aren't covered and who deals with them. A review that says "all ten
+              covered" because of one tool is wrong, whatever the tool is.
+            </p>
+            <p>
+              To put the controls in place, start with <a href="/setup">setup for Claude Desktop and Cursor</a> and then
+              <a href="/policy-file">the policy file</a>.
+            </p>
+          </div>
+        </article>
+
+        <section aria-labelledby="more-guides" class="mt-14 border-t border-alabaster-border pt-8">
+          <h2 id="more-guides" class="text-lg font-bold text-ink">More guides</h2>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+            <li>
+              <a
+                href="/mcp-proxy"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">MCP proxy and security</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">What a proxy checks, a security checklist, and its limits.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/setup"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">Setup: Claude Desktop and Cursor</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">Wrap your MCP servers, check that it works, and undo it.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/policy-file"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">Policy file</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">A tested example, every field, and the gaps to close.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/kill-switch-audit-log"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">Kill switch and audit log</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">Stop a session, block a server, and check the record.</span>
+              </a>
+            </li>
+          </ul>
+          <p class="mt-6 text-sm text-ink-muted">
+            New here? Read
+            <a href="/" class="font-medium text-ink underline decoration-terracotta-border underline-offset-2">what Agent Monitor is</a>
+            or go to the
+            <a href="/#quickstart" class="font-medium text-ink underline decoration-terracotta-border underline-offset-2">quickstart</a>.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer
+      class="relative z-10 border-t border-alabaster-border py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-ink-muted text-xs"
+    >
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-5">
+        <div class="flex items-center gap-2.5">
+          <img
+            src="/logo-with-text.png"
+            alt="Agent Monitor"
+            width="96"
+            height="36"
+            class="h-9 w-auto"
+            loading="lazy"
+          />
+          <span class="text-ink-faint">• Released under the MIT License</span>
+        </div>
+
+        <div class="flex items-center gap-6">
+          <a
+            href="https://github.com/ssarthaks/agent-monitor"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <svg
+              class="w-3.5 h-3.5 fill-current shrink-0"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
+            </svg>
+            <span>GitHub Repository</span>
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@agent-monitor/cli"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <i data-lucide="package" class="w-3.5 h-3.5"></i>
+            <span>npm Package</span>
+          </a>
+          <a
+            href="https://github.com/ssarthaks/agent-monitor/blob/main/docs/security.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>Security Invariants</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Guides -->
+      <nav
+        aria-label="Guides"
+        class="flex flex-col sm:flex-row items-center justify-between gap-5 border-t border-alabaster-border mt-6 pt-6"
+      >
+        <span>Guides</span>
+        <div class="flex flex-wrap items-center justify-center gap-6">
+          <a href="/mcp-proxy" class="hover:text-ink transition-colors">MCP proxy and security</a>
+          <a href="/setup" class="hover:text-ink transition-colors">Setup: Claude Desktop and Cursor</a>
+          <a href="/policy-file" class="hover:text-ink transition-colors">Policy file</a>
+          <a href="/owasp-agentic-top-10" class="hover:text-ink transition-colors">OWASP agentic risks</a>
+          <a href="/kill-switch-audit-log" class="hover:text-ink transition-colors">Kill switch and audit log</a>
+        </div>
+      </nav>
+
+      <!-- Sibling projects -->
+      <nav
+        aria-label="More from Sarthak Labs"
+        class="flex flex-col sm:flex-row items-center justify-between gap-5 border-t border-alabaster-border mt-6 pt-6"
+      >
+        <span>
+          Made by
+          <a
+            href="https://www.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="text-ink hover:text-ink transition-colors"
+            >Sarthak Sharma</a
+          >
+          at
+          <a
+            href="https://www.sarthaksharma.com.np/creations"
+            target="_blank"
+            rel="noopener"
+            class="text-ink hover:text-ink transition-colors"
+            >Sarthak Labs</a
+          >
+        </span>
+        <div class="flex flex-wrap items-center justify-center gap-6">
+          <a
+            href="https://nepali-calendar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >Patrobar</a
+          >
+          <a
+            href="https://synckey.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >SyncKey</a
+          >
+          <a
+            href="https://clipbar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >ClipBar</a
+          >
+          <a
+            href="https://filebuddy.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >FileBuddy</a
+          >
+          <a
+            href="https://passbar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >PassBar</a
+          >
+          <a
+            href="https://myduck.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >MyDuck</a
+          >
+          <a
+            href="https://www.sarthaksharma.com.np/changelog?app=agent-monitor"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >Changelog</a
+          >
+        </div>
+      </nav>
+    </footer>
+
+    <script>
+      // Initialize Lucide icons
+      lucide.createIcons();
+    </script>
+
+    <!-- Vercel Web Analytics -->
+    <script>
+      window.va =
+        window.va ||
+        function () {
+          (window.vaq = window.vaq || []).push(arguments);
+        };
+    </script>
+    <script defer src="/_vercel/insights/script.js"></script>
+
+    <!-- Vercel Speed Insights -->
+    <script>
+      window.si =
+        window.si ||
+        function () {
+          (window.siq = window.siq || []).push(arguments);
+        };
+    </script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+
+    <!-- Cookieless visit counts for the shared sarthaksharma.com.np dashboard -->
+    <script defer src="https://www.sarthaksharma.com.np/t.js"></script>
+  </body>
+</html>

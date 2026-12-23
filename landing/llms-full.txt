@@ -53,7 +53,7 @@ File: macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, W
   "mcpServers": {
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
+      "args": ["-y", "@agent-monitor/cli", "mcp", "proxy", "--workspace", "/path/to/project", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/project"]
     }
   }
 }
@@ -79,7 +79,7 @@ Remote (URL-based) MCP servers are left untouched.
 
 - `agent-monitor mcp list` — registered MCP sources and health
 - `agent-monitor mcp show <sourceId>`
-- `agent-monitor mcp quarantine <sourceId>` — sticky quarantine (persists across restarts); every call from the source is blocked
+- `agent-monitor mcp quarantine <sourceId> --reason "<text>"` — sticky quarantine (persists across restarts); every call from the source is blocked
 - `agent-monitor mcp trust <sourceId>` — lift quarantine
 
 ---

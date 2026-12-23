@@ -1,0 +1,122 @@
+/* Long-form text for the guide pages (/mcp-proxy, /setup, /policy-file, ...).
+   Colors match the Tailwind config in each page's <head>. */
+.guide {
+  color: #5d617a;
+  font-size: 0.975rem;
+  line-height: 1.75;
+}
+.guide > * + * {
+  margin-top: 1.05rem;
+}
+.guide .lead {
+  color: #2b2d42;
+  font-size: 1.1rem;
+  line-height: 1.7;
+}
+.guide h2 {
+  margin-top: 2.75rem;
+  color: #2b2d42;
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.guide h3 {
+  margin-top: 1.75rem;
+  color: #2b2d42;
+  font-size: 1.075rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.guide strong {
+  color: #2b2d42;
+  font-weight: 600;
+}
+.guide a {
+  color: #a8482a;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: #f7caba;
+  text-underline-offset: 3px;
+}
+.guide a:hover {
+  text-decoration-color: currentColor;
+}
+.guide ol,
+.guide ul {
+  padding-left: 1.4rem;
+}
+.guide ol {
+  list-style: decimal;
+}
+.guide ul {
+  list-style: disc;
+}
+.guide li + li {
+  margin-top: 0.45rem;
+}
+.guide li::marker {
+  color: #8d92a8;
+}
+.guide code {
+  border: 1px solid #e2e4e9;
+  border-radius: 0.25rem;
+  background: #f4f4f6;
+  padding: 0.08rem 0.3rem;
+  color: #2b2d42;
+  font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+.guide pre {
+  overflow-x: auto;
+  border-radius: 0.6rem;
+  background: #1e202e;
+  padding: 1rem 1.15rem;
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+.guide pre code {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #e2e8f0;
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+.guide .table {
+  display: block;
+  overflow-x: auto;
+  border: 1px solid #e2e4e9;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+.guide table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  text-align: left;
+}
+.guide th,
+.guide td {
+  padding: 0.7rem 1rem;
+  vertical-align: top;
+}
+.guide thead th {
+  border-bottom: 1px solid #e2e4e9;
+  background: #f4f4f6;
+  color: #2b2d42;
+  font-weight: 700;
+}
+.guide tbody th {
+  color: #2b2d42;
+  font-weight: 600;
+}
+.guide tbody th code {
+  overflow-wrap: normal;
+}
+.guide tbody tr + tr > * {
+  border-top: 1px solid #e2e4e9;
+}

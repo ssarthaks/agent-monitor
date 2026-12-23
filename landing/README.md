@@ -5,7 +5,7 @@ A modern, responsive, high-performance landing page showcasing **Agent Monitor**
 ## Features Included
 
 - **Hero & Value Proposition**: Clear developer positioning (*"Treat AI Agent Actions as Untrusted Syscalls"*).
-- **Interactive Live Policy Simulator**: Lets visitors test commands (`rm -rf /`, `git push origin main`, `file.write ../../etc/passwd`, `npm i axios`) and observe real-time decisioning, risk scoring (0-100), and policy AST specificity.
+- **Interactive Live Policy Simulator**: Lets visitors test commands (`rm -rf /`, `git push origin main`, `file.write ../../etc/passwd`, `npm install axios`) and observe real-time decisioning, risk scoring (0-100), and policy AST specificity.
 - **Architectural Comparison**: Side-by-side comparison illustrating why prompt-layer safety fails and why runtime control boundaries are required.
 - **14-Stage Universal Boundary Breakdown**: Complete interactive grid detailing every stage in the fail-closed pipeline.
 - **Bento Feature Grid**: Highlights MCP transparent proxying, SQLite WAL kill switch, secret redaction, auto-Git exclusion, and SHA-256 audit ledger.
@@ -25,6 +25,7 @@ A modern, responsive, high-performance landing page showcasing **Agent Monitor**
 | `logo.png`, `logo-with-text.png` | Brand mark (header) and wordmark (footer), derived from the originals at the repo root. |
 | `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` | Favicons generated from `logo.png`. |
 | `llms.txt`, `llms-full.txt` | Summaries for LLM crawlers and AI coding assistants ([llmstxt.org](https://llmstxt.org)). |
+| `mcp-proxy/`, `setup/`, `policy-file/`, `owasp-agentic-top-10/`, `kill-switch-audit-log/` | Guide pages, one `index.html` each, served as `/mcp-proxy` and so on. They share `guide.css` and repeat the header and footer of `index.html`, so change those in every page. When facts change, update the visible date, the JSON-LD dates and `sitemap.xml`. |
 | `robots.txt`, `sitemap.xml` | Crawler rules (Googlebot, Bingbot, OAI-SearchBot, ClaudeBot) and the sitemap. |
 
 The `<head>` of `index.html` carries the canonical URL, Open Graph / Twitter tags and `SoftwareApplication` JSON-LD. When the version or test count changes, update them together with `og-image.png` and `llms*.txt`.

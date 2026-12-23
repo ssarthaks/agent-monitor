@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent Monitor Policy File: Rules, Fields and Examples</title>
+    <meta
+      name="description"
+      content="Write allow, ask and deny rules for AI agents. A tested example file, every field, how the winning rule is picked, and which commands slip through."
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1"
+    />
+    <meta name="theme-color" content="#D46A43" />
+
+    <meta
+      name="google-site-verification"
+      content="0uGXosxL_QHRsrdQ7A5tkZywVgx2nDmrny7dx_fUSlM"
+    />
+    <!-- Absolute canonical so Vercel preview URLs never compete with the main domain -->
+    <link rel="canonical" href="https://agent-monitor.sarthaksharma.com.np/policy-file" />
+
+    <!-- Favicons (from logo.png) -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Agent Monitor" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://agent-monitor.sarthaksharma.com.np/policy-file" />
+    <meta property="og:title" content="Agent Monitor Policy File: Rules, Fields and Examples" />
+    <meta
+      property="og:description"
+      content="Write allow, ask and deny rules for AI agents. A tested example file, every field, how the winning rule is picked, and which commands slip through."
+    />
+    <meta property="og:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+    />
+    <meta property="article:modified_time" content="2026-12-23" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Agent Monitor Policy File: Rules, Fields and Examples" />
+    <meta
+      name="twitter:description"
+      content="Write allow, ask and deny rules for AI agents. A tested example file, every field, how the winning rule is picked, and which commands slip through."
+    />
+    <meta name="twitter:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+    />
+
+    <!-- Structured data: breadcrumb and article -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://agent-monitor.sarthaksharma.com.np/policy-file#breadcrumb",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Agent Monitor",
+                "item": "https://agent-monitor.sarthaksharma.com.np/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Policy file",
+                "item": "https://agent-monitor.sarthaksharma.com.np/policy-file"
+              }
+            ]
+          },
+          {
+            "@type": "TechArticle",
+            "@id": "https://agent-monitor.sarthaksharma.com.np/policy-file#article",
+            "headline": "The policy file: rules, fields and examples",
+            "description": "Write allow, ask and deny rules for AI agents. A tested example file, every field, how the winning rule is picked, and which commands slip through.",
+            "url": "https://agent-monitor.sarthaksharma.com.np/policy-file",
+            "mainEntityOfPage": "https://agent-monitor.sarthaksharma.com.np/policy-file",
+            "image": "https://agent-monitor.sarthaksharma.com.np/og-image.png",
+            "datePublished": "2026-12-23",
+            "dateModified": "2026-12-23",
+            "inLanguage": "en",
+            "author": {
+              "@type": "Person",
+              "name": "Sarthak Sharma",
+              "url": "https://github.com/ssarthaks"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Sarthak Labs",
+              "url": "https://www.sarthaksharma.com.np/creations"
+            },
+            "about": {
+              "@type": "SoftwareApplication",
+              "name": "Agent Monitor",
+              "url": "https://agent-monitor.sarthaksharma.com.np/",
+              "softwareVersion": "5.0.0",
+              "applicationCategory": "SecurityApplication",
+              "operatingSystem": "macOS, Linux",
+              "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "USD"
+              }
+            }
+          }
+        ]
+      }
+    </script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              alabaster: {
+                DEFAULT: "#FAFAFA",
+                surface: "#FFFFFF",
+                muted: "#F4F4F6",
+                elevated: "#EEEEF1",
+                border: "#E2E4E9",
+                borderDark: "#D0D3DB",
+              },
+              ink: {
+                DEFAULT: "#2B2D42",
+                dark: "#1B1D2C",
+                surface: "#353852",
+                muted: "#5D617A",
+                faint: "#8D92A8",
+              },
+              terracotta: {
+                DEFAULT: "#D46A43",
+                hover: "#E27D60",
+                light: "#FDF3EF",
+                border: "#F7CABA",
+              },
+            },
+            fontFamily: {
+              sans: [
+                "Inter",
+                "-apple-system",
+                "BlinkMacSystemFont",
+                "Segoe UI",
+                "Roboto",
+                "sans-serif",
+              ],
+              mono: [
+                "JetBrains Mono",
+                "Fira Code",
+                "ui-monospace",
+                "Menlo",
+                "monospace",
+              ],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- Google Fonts & Lucide Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+      body {
+        background-color: #fafafa;
+        color: #2b2d42;
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      ::selection {
+        background-color: #d46a43;
+        color: #fafafa;
+      }
+      /* Keep CLI flags literal: JetBrains Mono ligatures render "--" as a dash */
+      .font-mono,
+      code,
+      pre {
+        font-variant-ligatures: none;
+      }
+      /* Hide native disclosure markers on custom <summary> rows */
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      /* Clean, subtle dot pattern */
+      .subtle-dots {
+        background-image: radial-gradient(#d0d3db 0.75px, transparent 0.75px);
+        background-size: 24px 24px;
+      }
+    </style>
+    <link rel="stylesheet" href="/guide.css" />
+  </head>
+  <body
+    class="selection:bg-terracotta selection:text-white antialiased text-ink min-h-screen"
+  >
+    <!-- Subtle Ambient Background Pattern -->
+    <div
+      class="fixed inset-0 subtle-dots opacity-40 pointer-events-none z-0"
+    ></div>
+
+    <!-- STICKY HEADER -->
+    <header
+      class="sticky top-0 z-50 backdrop-blur-md bg-alabaster/90 border-b border-alabaster-border"
+    >
+      <div
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between"
+      >
+        <!-- Logo -->
+        <a href="/" class="flex items-center gap-3">
+          <img
+            src="/logo.png"
+            alt=""
+            width="32"
+            height="32"
+            class="w-8 h-8 shrink-0"
+          />
+          <div class="flex items-center gap-2">
+            <span
+              class="font-bold text-ink tracking-tight text-sm sm:text-base font-sans"
+              >AGENT MONITOR</span
+            >
+            <span
+              class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-terracotta-light text-terracotta border border-terracotta-border"
+              >v5.0.0</span
+            >
+          </div>
+        </a>
+
+        <!-- Desktop Nav -->
+        <nav
+          class="hidden md:flex items-center gap-7 xl:gap-5 text-xs font-medium text-ink-muted"
+        >
+          <a href="/#why" class="hover:text-ink transition-colors"
+            >Runtime vs Prompt</a
+          >
+          <a href="/#simulator" class="hover:text-ink transition-colors"
+            >Interactive Simulator</a
+          >
+          <a href="/#pipeline" class="hover:text-ink transition-colors"
+            >14-Stage Invariant</a
+          >
+          <a href="/#owasp" class="hover:text-ink transition-colors">OWASP</a>
+          <a href="/#features" class="hover:text-ink transition-colors"
+            >Features</a
+          >
+          <a href="/#architecture" class="hover:text-ink transition-colors"
+            >Architecture</a
+          >
+          <a href="/#quickstart" class="hover:text-ink transition-colors"
+            >Quickstart</a
+          >
+          <a
+            href="/#guides"
+            class="hidden xl:inline hover:text-ink transition-colors"
+            >Guides</a
+          >
+        </nav>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2.5">
+          <a
+            href="https://github.com/ssarthaks/agent-monitor"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-alabaster-border bg-white hover:bg-alabaster-muted text-ink shadow-sm transition-all"
+          >
+            <svg
+              class="w-3.5 h-3.5 fill-current shrink-0"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@agent-monitor/cli"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-md bg-terracotta hover:bg-terracotta-hover text-white shadow-sm transition-all"
+          >
+            <i data-lucide="package" class="w-3.5 h-3.5"></i>
+            <span>npm</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="relative z-10 px-4 sm:px-6 lg:px-8 pt-10 pb-16">
+      <div class="max-w-3xl mx-auto">
+        <nav aria-label="Breadcrumb">
+          <ol class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+            <li><a href="/" class="font-medium hover:text-ink transition-colors">Agent Monitor</a></li>
+            <li aria-hidden="true">/</li>
+            <li aria-current="page" class="text-ink">Policy file</li>
+          </ol>
+        </nav>
+
+        <article class="mt-6">
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink leading-tight">
+            The policy file: rules, fields and examples
+          </h1>
+          <p class="mt-3 text-xs text-ink-muted">
+            By
+            <a
+              href="https://www.sarthaksharma.com.np"
+              target="_blank"
+              rel="author noopener"
+              class="font-medium text-ink hover:text-terracotta transition-colors"
+              >Sarthak Sharma</a
+            >, who makes Agent Monitor. Last checked
+            <time datetime="2026-12-23">23 December 2026</time> against version 5.0.0.
+          </p>
+
+          <div class="guide mt-8">
+            <p class="lead">
+              The policy file is <code>agent-monitor.config.json</code> in your project folder. Each rule matches an
+              action, a path or a command, and answers <code>ALLOW</code>, <code>ASK</code> or <code>DENY</code>. The
+              most specific rule wins. After the first start, edits to the file do nothing until you run
+              <code>agent-monitor policy import</code>.
+            </p>
+
+            <h2>A complete example</h2>
+            <p>
+              This file adds five rules to the built-in ones. Create a starter file with
+              <code>agent-monitor config init</code>, or paste this one.
+            </p>
+            <pre tabindex="0"><code>{
+  "policy": { "default": "ALLOW" },
+  "approval": { "timeoutMs": 300000 },
+  "rules": [
+    {
+      "id": "ask-npm-short-install",
+      "action": "process.exec",
+      "command": "npm i *",
+      "decision": "ASK",
+      "reason": "Installing packages needs a person."
+    },
+    {
+      "id": "ask-npx",
+      "action": "process.exec",
+      "command": "npx *",
+      "decision": "ASK",
+      "reason": "npx can download and run a package."
+    },
+    {
+      "id": "deny-deploy",
+      "action": "process.exec",
+      "command": "npm run deploy*",
+      "decision": "DENY",
+      "reason": "Deploys are done by a person."
+    },
+    {
+      "id": "ask-migrations",
+      "action": "file.write",
+      "path": "migrations/**",
+      "decision": "ASK",
+      "reason": "Database migrations need a review."
+    },
+    {
+      "id": "ask-after-secret",
+      "action": "process.exec",
+      "command": "*",
+      "when": { "priorSensitiveRead": true },
+      "decision": "ASK",
+      "reason": "This session has read a sensitive file."
+    }
+  ]
+}</code></pre>
+            <p>These are the answers version 5.0.0 gives with that file:</p>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Action</th>
+                    <th scope="col">Answer</th>
+                    <th scope="col">Rule that decided</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><code>npm i axios</code></th><td>ASK</td><td><code>ask-npm-short-install</code></td></tr>
+                  <tr><th scope="row"><code>npm run deploy:prod</code></th><td>DENY</td><td><code>deny-deploy</code></td></tr>
+                  <tr><th scope="row"><code>npm run build</code></th><td>ALLOW</td><td><code>allow-npm-run</code> (built in)</td></tr>
+                  <tr><th scope="row">Write <code>migrations/001.sql</code></th><td>ASK</td><td><code>ask-migrations</code></td></tr>
+                  <tr><th scope="row">Write <code>src/migrations/x.sql</code></th><td>ALLOW</td><td><code>allow-workspace-file-write</code> (built in)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Look at the last line. A path starts at the project folder, so <code>migrations/**</code> doesn't match
+              a folder of the same name deeper down. Use <code>**/migrations/**</code> for that.
+            </p>
+
+            <h2>Fields of a rule</h2>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Field</th>
+                    <th scope="col">Needed?</th>
+                    <th scope="col">Meaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><code>id</code></th><td>Yes</td><td>Unique name. Using a built-in rule's id replaces that rule.</td></tr>
+                  <tr><th scope="row"><code>decision</code></th><td>Yes</td><td><code>ALLOW</code>, <code>ASK</code> or <code>DENY</code></td></tr>
+                  <tr><th scope="row"><code>action</code></th><td rowspan="3">At least one of these three</td><td><code>process.exec</code>, <code>file.read</code>, <code>file.write</code>, <code>file.list</code>, <code>file.delete</code>, <code>network.request</code>, or a group like <code>file.*</code></td></tr>
+                  <tr><th scope="row"><code>path</code></th><td>A path or pattern, such as <code>**/.env*</code> or <code>~/.ssh/**</code></td></tr>
+                  <tr><th scope="row"><code>command</code></th><td>Command text, with <code>*</code> for anything</td></tr>
+                  <tr><th scope="row"><code>reason</code></th><td>No</td><td>Shown to you and to the AI. Write it so both understand.</td></tr>
+                  <tr><th scope="row"><code>name</code></th><td>No</td><td>A readable title</td></tr>
+                  <tr><th scope="row"><code>when</code></th><td>No</td><td>Extra conditions: <code>priorSensitiveRead</code>, <code>priorWorkspaceWrite</code>, <code>source</code></td></tr>
+                  <tr><th scope="row"><code>agentId</code></th><td>No</td><td>Only for one agent</td></tr>
+                  <tr><th scope="row"><code>maxRiskScore</code></th><td>No</td><td>Only match up to this risk score</td></tr>
+                  <tr><th scope="row"><code>enabled</code></th><td>No</td><td><code>false</code> turns the rule off</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Outside the rules, <code>policy.default</code> is the answer when nothing matches, and
+              <code>approval.timeoutMs</code> is how long an ASK waits. The default is 300000, which is 5 minutes. After
+              that the action isn't run.
+            </p>
+
+            <h2>Which rule wins</h2>
+            <p>Each matching rule gets points. The highest score decides.</p>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Part</th>
+                    <th scope="col">Exact</th>
+                    <th scope="col">Narrower pattern</th>
+                    <th scope="col">Broad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Action</th><td>20</td><td>10 for <code>file.*</code></td><td>0 for <code>*</code></td></tr>
+                  <tr><th scope="row">Path</th><td>50</td><td>30 for a pattern</td><td>10 for a very broad one</td></tr>
+                  <tr><th scope="row">Command</th><td>50</td><td>40 for <code>git push *</code></td><td>20 for <code>git *</code>, 10 for <code>*</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <ul>
+              <li>
+                <strong>In a tie, the stricter answer wins:</strong> DENY, then ASK, then ALLOW. The order of rules in
+                the file matters only after that.
+              </li>
+              <li>
+                <strong>Joined commands are split.</strong> In <code>git push origin dev &amp;&amp; git push origin main</code>
+                each part is checked, and the strictest answer counts.
+              </li>
+              <li>
+                <strong>Wrappers don't help an agent escape.</strong> <code>env FOO=1 git push</code> and
+                <code>sh -c 'git push'</code> still match a <code>git push *</code> rule that says ASK or DENY.
+              </li>
+            </ul>
+            <p>To see the points for one command, add <code>--explain</code>:</p>
+            <pre tabindex="0"><code>agent-monitor policy check --command "npm run deploy" --explain
+agent-monitor policy check --action file.write --path migrations/001.sql</code></pre>
+
+            <h2>Three common changes</h2>
+            <h3>Let one safe command through</h3>
+            <p>Pushing asks for approval by default. This lets the dev branch through and still asks for the others:</p>
+            <pre tabindex="0"><code>{ "id": "allow-push-dev", "action": "process.exec",
+  "command": "git push origin dev", "decision": "ALLOW",
+  "reason": "The dev branch is safe to push." }</code></pre>
+            <h3>Turn off a built-in rule</h3>
+            <p>Repeat its id and set <code>enabled</code> to <code>false</code>:</p>
+            <pre tabindex="0"><code>{ "id": "ask-git-push", "action": "process.exec",
+  "command": "git push *", "decision": "ASK", "enabled": false }</code></pre>
+            <h3>Block everything you didn't list</h3>
+            <p>
+              Set <code>policy.default</code> to <code>DENY</code>. The built-in ALLOW rules stay active, so reading and
+              writing project files, <code>npm test</code>, <code>npm run</code> and <code>git status</code> still work.
+              Something like <code>ls</code> is then blocked until you add a rule.
+            </p>
+
+            <h2>Apply your changes</h2>
+            <p>
+              The rules in force are kept in a local database, not in the file. The file is read by itself only the
+              first time. This surprises people, so make it a habit:
+            </p>
+            <pre tabindex="0"><code>agent-monitor config validate            # is the file correct?
+agent-monitor policy import --dry-run    # what would change?
+agent-monitor policy import              # apply it
+agent-monitor policy versions            # list earlier versions
+agent-monitor policy rollback &lt;version&gt;  # go back to one</code></pre>
+            <p>
+              Run these in the project folder. Running proxies use the new rules from the next action. An approval that
+              was waiting under the old rules can't be approved any more, so the agent has to ask again.
+            </p>
+
+            <h2>Presets</h2>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Preset</th>
+                    <th scope="col">If nothing matches</th>
+                    <th scope="col">In short</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><code>dev</code></th><td>ALLOW</td><td>Asks before push, package installs, <code>curl</code>, <code>wget</code> and <code>sudo</code>. Blocks force push and secrets.</td></tr>
+                  <tr><th scope="row"><code>strict</code></th><td>DENY</td><td>Asks before file writes, deletes and most commands. Blocks <code>curl</code>, <code>wget</code> and <code>sudo</code>.</td></tr>
+                  <tr><th scope="row"><code>soc2</code></th><td>ALLOW</td><td>Like <code>dev</code>, and also blocks AWS and Kubernetes settings. The name doesn't make you SOC 2 compliant.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Use one with <code>agent-monitor policy preset use strict</code>. It writes the policy file, and won't
+              replace one you already have unless you add <code>--force</code>. In version 5.0.0 the <code>dev</code>
+              preset also blocks tools that delete files, even inside your project.
+            </p>
+
+            <h2>Gaps to close yourself</h2>
+            <p>
+              Command rules compare text. They don't understand what a program will do. With only the built-in rules,
+              version 5.0.0 <strong>allows</strong> all of these without asking:
+            </p>
+            <ul>
+              <li><code>npm i axios</code>, <code>npm ci</code>, <code>npx some-package</code> and <code>pip install some-package</code></li>
+              <li><code>git -C . push</code>, because the words are in another order</li>
+              <li><code>python -c "..."</code>, <code>node -e "..."</code> and <code>find . -delete</code></li>
+            </ul>
+            <p>
+              Add rules for the ones that matter to you, or use <code>strict</code>. For an agent you don't trust, rules
+              aren't enough. Run it in a container or a separate user account. More on that in
+              <a href="/mcp-proxy">what an MCP proxy can and can't do</a>.
+            </p>
+          </div>
+        </article>
+
+        <section aria-labelledby="more-guides" class="mt-14 border-t border-alabaster-border pt-8">
+          <h2 id="more-guides" class="text-lg font-bold text-ink">More guides</h2>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+            <li>
+              <a
+                href="/mcp-proxy"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">MCP proxy and security</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">What a proxy checks, a security checklist, and its limits.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/setup"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">Setup: Claude Desktop and Cursor</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">Wrap your MCP servers, check that it works, and undo it.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/owasp-agentic-top-10"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">OWASP agentic risks</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">Risk by risk: covered, partial, or left to you.</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/kill-switch-audit-log"
+                class="block h-full bg-white border border-alabaster-border rounded-xl p-4 shadow-sm hover:border-terracotta-border transition-colors"
+              >
+                <span class="block text-sm font-bold text-ink">Kill switch and audit log</span>
+                <span class="block text-xs text-ink-muted mt-1 leading-relaxed">Stop a session, block a server, and check the record.</span>
+              </a>
+            </li>
+          </ul>
+          <p class="mt-6 text-sm text-ink-muted">
+            New here? Read
+            <a href="/" class="font-medium text-ink underline decoration-terracotta-border underline-offset-2">what Agent Monitor is</a>
+            or go to the
+            <a href="/#quickstart" class="font-medium text-ink underline decoration-terracotta-border underline-offset-2">quickstart</a>.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer
+      class="relative z-10 border-t border-alabaster-border py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-ink-muted text-xs"
+    >
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-5">
+        <div class="flex items-center gap-2.5">
+          <img
+            src="/logo-with-text.png"
+            alt="Agent Monitor"
+            width="96"
+            height="36"
+            class="h-9 w-auto"
+            loading="lazy"
+          />
+          <span class="text-ink-faint">• Released under the MIT License</span>
+        </div>
+
+        <div class="flex items-center gap-6">
+          <a
+            href="https://github.com/ssarthaks/agent-monitor"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <svg
+              class="w-3.5 h-3.5 fill-current shrink-0"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
+            </svg>
+            <span>GitHub Repository</span>
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@agent-monitor/cli"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <i data-lucide="package" class="w-3.5 h-3.5"></i>
+            <span>npm Package</span>
+          </a>
+          <a
+            href="https://github.com/ssarthaks/agent-monitor/blob/main/docs/security.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-ink transition-colors flex items-center gap-1.5"
+          >
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>Security Invariants</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Guides -->
+      <nav
+        aria-label="Guides"
+        class="flex flex-col sm:flex-row items-center justify-between gap-5 border-t border-alabaster-border mt-6 pt-6"
+      >
+        <span>Guides</span>
+        <div class="flex flex-wrap items-center justify-center gap-6">
+          <a href="/mcp-proxy" class="hover:text-ink transition-colors">MCP proxy and security</a>
+          <a href="/setup" class="hover:text-ink transition-colors">Setup: Claude Desktop and Cursor</a>
+          <a href="/policy-file" class="hover:text-ink transition-colors">Policy file</a>
+          <a href="/owasp-agentic-top-10" class="hover:text-ink transition-colors">OWASP agentic risks</a>
+          <a href="/kill-switch-audit-log" class="hover:text-ink transition-colors">Kill switch and audit log</a>
+        </div>
+      </nav>
+
+      <!-- Sibling projects -->
+      <nav
+        aria-label="More from Sarthak Labs"
+        class="flex flex-col sm:flex-row items-center justify-between gap-5 border-t border-alabaster-border mt-6 pt-6"
+      >
+        <span>
+          Made by
+          <a
+            href="https://www.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="text-ink hover:text-ink transition-colors"
+            >Sarthak Sharma</a
+          >
+          at
+          <a
+            href="https://www.sarthaksharma.com.np/creations"
+            target="_blank"
+            rel="noopener"
+            class="text-ink hover:text-ink transition-colors"
+            >Sarthak Labs</a
+          >
+        </span>
+        <div class="flex flex-wrap items-center justify-center gap-6">
+          <a
+            href="https://nepali-calendar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >Patrobar</a
+          >
+          <a
+            href="https://synckey.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >SyncKey</a
+          >
+          <a
+            href="https://clipbar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >ClipBar</a
+          >
+          <a
+            href="https://filebuddy.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >FileBuddy</a
+          >
+          <a
+            href="https://passbar.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >PassBar</a
+          >
+          <a
+            href="https://myduck.sarthaksharma.com.np"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >MyDuck</a
+          >
+          <a
+            href="https://www.sarthaksharma.com.np/changelog?app=agent-monitor"
+            target="_blank"
+            rel="noopener"
+            class="hover:text-ink transition-colors"
+            >Changelog</a
+          >
+        </div>
+      </nav>
+    </footer>
+
+    <script>
+      // Initialize Lucide icons
+      lucide.createIcons();
+    </script>
+
+    <!-- Vercel Web Analytics -->
+    <script>
+      window.va =
+        window.va ||
+        function () {
+          (window.vaq = window.vaq || []).push(arguments);
+        };
+    </script>
+    <script defer src="/_vercel/insights/script.js"></script>
+
+    <!-- Vercel Speed Insights -->
+    <script>
+      window.si =
+        window.si ||
+        function () {
+          (window.siq = window.siq || []).push(arguments);
+        };
+    </script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+
+    <!-- Cookieless visit counts for the shared sarthaksharma.com.np dashboard -->
+    <script defer src="https://www.sarthaksharma.com.np/t.js"></script>
+  </body>
+</html>

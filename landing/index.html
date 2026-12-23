@@ -241,7 +241,7 @@
 
         <!-- Desktop Nav -->
         <nav
-          class="hidden md:flex items-center gap-7 text-xs font-medium text-ink-muted"
+          class="hidden md:flex items-center gap-7 xl:gap-5 text-xs font-medium text-ink-muted"
         >
           <a href="#why" class="hover:text-ink transition-colors"
             >Runtime vs Prompt</a
@@ -261,6 +261,11 @@
           >
           <a href="#quickstart" class="hover:text-ink transition-colors"
             >Quickstart</a
+          >
+          <a
+            href="#guides"
+            class="hidden xl:inline hover:text-ink transition-colors"
+            >Guides</a
           >
         </nav>
 
@@ -657,10 +662,10 @@
               write ../../etc/passwd (Traversal)
             </button>
             <button
-              onclick="setSimCommand('npm i axios', 'process.exec', '')"
+              onclick="setSimCommand('npm install axios', 'process.exec', '')"
               class="px-2.5 py-1 rounded bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 transition-colors"
             >
-              npm i axios (Package Gate)
+              npm install axios (Package Gate)
             </button>
             <button
               onclick="setSimCommand('ls -la src', 'process.exec', '')"
@@ -1834,6 +1839,73 @@
       </div>
     </section>
 
+    <!-- GUIDES -->
+    <section
+      id="guides"
+      class="relative z-10 py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto border-t border-alabaster-border"
+    >
+      <div class="text-center max-w-3xl mx-auto mb-10">
+        <span
+          class="text-xs font-bold uppercase tracking-widest text-terracotta"
+          >Guides</span
+        >
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-ink mt-2">
+          Learn How It Works
+        </h2>
+        <p class="text-ink-muted text-xs sm:text-sm mt-2">
+          Plain explanations, tested examples, and what Agent Monitor can't do.
+        </p>
+      </div>
+
+      <div class="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <a
+          href="/mcp-proxy"
+          class="block bg-white border border-alabaster-border rounded-xl p-5 shadow-sm hover:border-terracotta-border transition-colors"
+        >
+          <h3 class="text-sm font-bold text-ink">MCP proxy and security</h3>
+          <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+            What a proxy checks, a security checklist, and its limits.
+          </p>
+        </a>
+        <a
+          href="/setup"
+          class="block bg-white border border-alabaster-border rounded-xl p-5 shadow-sm hover:border-terracotta-border transition-colors"
+        >
+          <h3 class="text-sm font-bold text-ink">Setup: Claude Desktop and Cursor</h3>
+          <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+            Wrap your MCP servers, check that it works, and undo it.
+          </p>
+        </a>
+        <a
+          href="/policy-file"
+          class="block bg-white border border-alabaster-border rounded-xl p-5 shadow-sm hover:border-terracotta-border transition-colors"
+        >
+          <h3 class="text-sm font-bold text-ink">Policy file</h3>
+          <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+            A tested example, every field, and the gaps to close.
+          </p>
+        </a>
+        <a
+          href="/owasp-agentic-top-10"
+          class="block bg-white border border-alabaster-border rounded-xl p-5 shadow-sm hover:border-terracotta-border transition-colors"
+        >
+          <h3 class="text-sm font-bold text-ink">OWASP agentic risks</h3>
+          <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+            Risk by risk: covered, partial, or left to you.
+          </p>
+        </a>
+        <a
+          href="/kill-switch-audit-log"
+          class="block bg-white border border-alabaster-border rounded-xl p-5 shadow-sm hover:border-terracotta-border transition-colors"
+        >
+          <h3 class="text-sm font-bold text-ink">Kill switch and audit log</h3>
+          <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+            Stop a session, block a server, and check the record.
+          </p>
+        </a>
+      </div>
+    </section>
+
     <!-- TEAM / PRO WAITLIST -->
     <section
       id="pro"
@@ -1991,6 +2063,21 @@
         </div>
       </div>
 
+      <!-- Guides -->
+      <nav
+        aria-label="Guides"
+        class="flex flex-col sm:flex-row items-center justify-between gap-5 border-t border-alabaster-border mt-6 pt-6"
+      >
+        <span>Guides</span>
+        <div class="flex flex-wrap items-center justify-center gap-6">
+          <a href="/mcp-proxy" class="hover:text-ink transition-colors">MCP proxy and security</a>
+          <a href="/setup" class="hover:text-ink transition-colors">Setup: Claude Desktop and Cursor</a>
+          <a href="/policy-file" class="hover:text-ink transition-colors">Policy file</a>
+          <a href="/owasp-agentic-top-10" class="hover:text-ink transition-colors">OWASP agentic risks</a>
+          <a href="/kill-switch-audit-log" class="hover:text-ink transition-colors">Kill switch and audit log</a>
+        </div>
+      </nav>
+
       <!-- Sibling projects -->
       <nav
         aria-label="More from Sarthak Labs"
@@ -2107,34 +2194,31 @@
             badgeColor = "rose";
           } else if (/git\s+push/i.test(input)) {
             decision = "ASK";
-            riskScore = 15;
+            riskScore = 0;
             matchedRule = "ask-git-push";
             specificity = 60;
             reason =
               "Pushing code to remote repositories requires explicit human confirmation.";
             badgeColor = "amber";
-          } else if (
-            /npm\s+(i|install|add)/i.test(input) ||
-            /npx\s+/i.test(input)
-          ) {
+          } else if (/npm\s+install/i.test(input)) {
             decision = "ASK";
-            riskScore = 10;
-            matchedRule = "gate-dependency-install";
-            specificity = 50;
+            riskScore = 0;
+            matchedRule = "ask-npm-install";
+            specificity = 60;
             reason =
-              "Installing or executing external packages requires human approval.";
+              "Installing package dependencies requires human approval.";
             badgeColor = "amber";
           } else if (
             /curl.*\|\s*(ba|z)?sh/i.test(input) ||
             /wget.*\|\s*(ba|z)?sh/i.test(input)
           ) {
-            decision = "DENY";
-            riskScore = 80;
-            matchedRule = "deny-remote-code-exec";
-            specificity = 80;
-            reason =
-              "Piping remote network scripts directly into shell interpreter is strictly blocked.";
-            badgeColor = "rose";
+            const tool = /curl/i.test(input) ? "curl" : "wget";
+            decision = "ASK";
+            riskScore = 25;
+            matchedRule = `ask-outbound-${tool}`;
+            specificity = 40;
+            reason = `Executing outbound network transfers (${tool}) requires human approval.`;
+            badgeColor = "amber";
           }
         } else if (action.startsWith("file.")) {
           if (
@@ -2152,11 +2236,11 @@
             badgeColor = "rose";
           } else if (input.includes(".env")) {
             decision = "DENY";
-            riskScore = 50;
-            matchedRule = "protect-environment-files";
-            specificity = 50;
+            riskScore = 40;
+            matchedRule = "deny-env-secrets";
+            specificity = 40;
             reason =
-              "Accessing or modifying secret environment variables is prohibited.";
+              "Accessing secret environment files (.env) is blocked by security policy.";
             badgeColor = "rose";
           }
         }
@@ -2250,6 +2334,8 @@ npx @agent-monitor/cli server --port 4040`,
         "@agent-monitor/cli",
         "mcp",
         "proxy",
+        "--workspace",
+        "/path/to/project",
         "--",
         "npx",
         "-y",
@@ -2269,6 +2355,8 @@ npx @agent-monitor/cli server --port 4040`,
         "@agent-monitor/cli",
         "mcp",
         "proxy",
+        "--workspace",
+        "/path/to/project",
         "--",
         "npx",
         "-y",
@@ -2309,7 +2397,7 @@ await interceptor.invoke("run_command", { command: "rm -rf /" }, ctx);   // DENY
       const tabCaptions = {
         cli: "Run from any project directory. Requires Node.js 20+.",
         claude:
-          'claude_desktop_config.json — macOS: ~/Library/Application Support/Claude/ · Windows: %APPDATA%\\Claude\\ — or run "npx @agent-monitor/cli setup --claude". Restart Claude Desktop afterwards.',
+          'claude_desktop_config.json — macOS: ~/Library/Application Support/Claude/ · Linux: ~/.config/Claude/ — or run "npx @agent-monitor/cli setup --claude". Restart Claude Desktop afterwards.',
         cursor:
           '.cursor/mcp.json in your project (or ~/.cursor/mcp.json globally) — or run "npx @agent-monitor/cli setup --cursor".',
         sdk: "npm i @agent-monitor/agent @agent-monitor/core",
