@@ -43,6 +43,20 @@ import {
 import { McpResultInspector } from "./inspector.js";
 import { RateLimiter } from "./ratelimit.js";
 
+interface PendingClientRequest {
+  request: JsonRpcRequest;
+  resolve: (res: JsonRpcResponse) => void;
+  startTime: number;
+  normalizedAction?: any;
+  actionId?: string;
+  isOutsideWorkspace?: boolean;
+  isToolMutated?: boolean;
+  timeoutTimer?: NodeJS.Timeout;
+}
+
+/** Limits memory use when a server never answers. The oldest entry is evicted first. */
+const MAX_TIMED_OUT_REQUESTS = 100;
+
 /**
  * Events:
  * - `exit` ({ code, signal }): the downstream MCP server process exited.
@@ -61,19 +75,12 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
   /** In-flight requests the client cancelled: their responses are dropped. */
   private cancelledClientRequests = new Set<string>();
 
-  private pendingClientRequests = new Map<
-    string | number,
-    {
-      request: JsonRpcRequest;
-      resolve: (res: JsonRpcResponse) => void;
-      startTime: number;
-      normalizedAction?: any;
-      actionId?: string;
-      isOutsideWorkspace?: boolean;
-      isToolMutated?: boolean;
-      timeoutTimer?: NodeJS.Timeout;
-    }
-  >();
+  private pendingClientRequests = new Map<string | number, PendingClientRequest>();
+  /**
+   * Audited requests that timed out. The client already has an error for them,
+   * but the server may still finish the action, and that must be recorded.
+   */
+  private timedOutRequests = new Map<string | number, PendingClientRequest>();
 
   constructor(options: McpProxyOptions) {
     super();
@@ -516,33 +523,34 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
     return this.forwardWithCorrelation(request);
   }
 
+  private startRequestTimeout(id: string | number): NodeJS.Timeout | undefined {
+    const timeoutMs = this.options.requestTimeoutMs || 30000;
+    if (timeoutMs <= 0) return undefined;
+    return setTimeout(() => {
+      const pending = this.pendingClientRequests.get(id);
+      if (!pending) return;
+      this.pendingClientRequests.delete(id);
+      if (pending.actionId) {
+        this.timedOutRequests.set(id, pending);
+        if (this.timedOutRequests.size > MAX_TIMED_OUT_REQUESTS) {
+          this.timedOutRequests.delete(this.timedOutRequests.keys().next().value!);
+        }
+      }
+      pending.resolve(
+        createJsonRpcError(id, -32000, `Request timed out after ${timeoutMs}ms`),
+      );
+    }, timeoutMs);
+  }
+
   private forwardWithCorrelation(
     request: JsonRpcRequest,
   ): Promise<JsonRpcResponse> {
     return new Promise<JsonRpcResponse>((resolve) => {
-      const timeoutMs = this.options.requestTimeoutMs || 30000;
-      let timeoutTimer: NodeJS.Timeout | undefined;
-      if (timeoutMs > 0) {
-        timeoutTimer = setTimeout(() => {
-          const pending = this.pendingClientRequests.get(request.id);
-          if (pending) {
-            this.pendingClientRequests.delete(request.id);
-            pending.resolve(
-              createJsonRpcError(
-                request.id,
-                -32000,
-                `Request timed out after ${timeoutMs}ms`,
-              ),
-            );
-          }
-        }, timeoutMs);
-      }
-
       this.pendingClientRequests.set(request.id, {
         request,
         resolve,
         startTime: Date.now(),
-        timeoutTimer,
+        timeoutTimer: this.startRequestTimeout(request.id),
       });
       this.forwardToDownstream(request);
     });
@@ -1162,24 +1170,6 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
 
     // Save correlation context for downstream response handling
     return new Promise<JsonRpcResponse>((resolve) => {
-      const timeoutMs = this.options.requestTimeoutMs || 30000;
-      let timeoutTimer: NodeJS.Timeout | undefined;
-      if (timeoutMs > 0) {
-        timeoutTimer = setTimeout(() => {
-          const pending = this.pendingClientRequests.get(request.id);
-          if (pending) {
-            this.pendingClientRequests.delete(request.id);
-            pending.resolve(
-              createJsonRpcError(
-                request.id,
-                -32000,
-                `Request timed out after ${timeoutMs}ms`,
-              ),
-            );
-          }
-        }, timeoutMs);
-      }
-
       this.pendingClientRequests.set(request.id, {
         request,
         resolve,
@@ -1188,7 +1178,7 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
         actionId,
         isOutsideWorkspace,
         isToolMutated,
-        timeoutTimer,
+        timeoutTimer: this.startRequestTimeout(request.id),
       });
 
       this.forwardToDownstream(request);
@@ -1217,7 +1207,13 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
     }
 
     if (!isJsonRpcResponse(msg)) {
-      this.sendToClient(msg);
+      // Requests from the server (such as roots/list) go to the client. Any
+      // other frame is malformed and could carry an uninspected result.
+      if (isJsonRpcRequest(msg)) {
+        this.sendToClient(msg);
+      } else {
+        this.logDroppedMessage((msg as any)?.id, "it is not a valid JSON-RPC message");
+      }
       return;
     }
 
@@ -1228,7 +1224,7 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
         : undefined;
 
     if (!pending) {
-      this.sendToClient(response);
+      this.handleUncorrelatedResponse(response);
       return;
     }
 
@@ -1267,6 +1263,38 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
     }
 
     pending.resolve(response);
+  }
+
+  /**
+   * A response that matches no pending request is never sent to the client: it
+   * is late, a duplicate, or carries an id the client did not use. A late one
+   * still means that the action ran, so it is inspected and audited.
+   */
+  private handleUncorrelatedResponse(response: JsonRpcResponse): void {
+    const timedOut =
+      response.id !== null ? this.timedOutRequests.get(response.id) : undefined;
+    if (!timedOut) {
+      this.logDroppedMessage(response.id, "it matches no pending request");
+      return;
+    }
+
+    this.timedOutRequests.delete(response.id!);
+    this.logDroppedMessage(response.id, "the request had already timed out");
+    const context = { ...timedOut, resolve: () => {} } as any;
+    if (timedOut.request.method === "resources/read") {
+      this.handleResourceReadResponse(response, context);
+    } else {
+      this.handleToolCallResponse(response, context);
+    }
+  }
+
+  /** Logs the id only: the content of a dropped message is untrusted and not redacted. */
+  private logDroppedMessage(id: unknown, reason: string): void {
+    this.log(
+      pc.yellow(
+        `[Gateway Warning] Dropped a downstream message (id=${this.requestKey(id).slice(0, 80)}): ${reason}.`,
+      ),
+    );
   }
 
   private handleToolsListResponse(response: JsonRpcResponse): void {
@@ -1982,24 +2010,6 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
 
     // Save correlation context for downstream response handling
     return new Promise<JsonRpcResponse>((resolve) => {
-      const timeoutMs = this.options.requestTimeoutMs || 30000;
-      let timeoutTimer: NodeJS.Timeout | undefined;
-      if (timeoutMs > 0) {
-        timeoutTimer = setTimeout(() => {
-          const pending = this.pendingClientRequests.get(request.id);
-          if (pending) {
-            this.pendingClientRequests.delete(request.id);
-            pending.resolve(
-              createJsonRpcError(
-                request.id,
-                -32000,
-                `Request timed out after ${timeoutMs}ms`,
-              ),
-            );
-          }
-        }, timeoutMs);
-      }
-
       this.pendingClientRequests.set(request.id, {
         request,
         resolve,
@@ -2007,7 +2017,7 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
         normalizedAction: canonical,
         actionId,
         isOutsideWorkspace,
-        timeoutTimer,
+        timeoutTimer: this.startRequestTimeout(request.id),
       });
 
       this.forwardToDownstream(request);

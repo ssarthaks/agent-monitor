@@ -102,7 +102,7 @@ Agent Monitor is architected as a **local-first, production control plane, unive
 - **Payload Size Bounding**: Rejects tool call arguments exceeding 1MB with JSON-RPC error -32602.
 - **Sticky Source Quarantine**: Blocks all calls from quarantined sources fail-closed before any processing.
 - **Sliding-Window Rate Limiting**: Enforces configurable requests-per-minute thresholds to prevent command flooding.
-- **Execution Timeouts**: Attaches bounded timeouts (default 30s) to downstream requests with guaranteed cleanup on completion, error, or process exit.
+- **Execution Timeouts**: Attaches bounded timeouts (default 30s) to downstream requests with guaranteed cleanup on completion, error, or process exit. A result that arrives after the timeout is redacted and audited, but not sent to the client.
 - **Result Inspector**: `McpResultInspector` detects and redacts leaked credentials and truncates responses exceeding 500KB.
 
 ### 5. `@agent-monitor/cli`
