@@ -5,6 +5,7 @@
 Drafts and checklists for launching Agent Monitor. Nothing in this folder is posted automatically. Each step is done by the maintainer.
 
 - [`posts.md`](posts.md) — Show HN submission + first comment, X thread, LinkedIn post
+- [`mcp-proxy-deep-dive.md`](mcp-proxy-deep-dive.md) — Show HN, LinkedIn and community drafts for the v5.0.0 MCP proxy post
 - [`../blog/why-system-prompts-arent-a-security-boundary.md`](../blog/why-system-prompts-arent-a-security-boundary.md) — technical deep-dive
 
 ---
