@@ -78,3 +78,7 @@ const risk = analyzer.analyze("file.read", { path: ".env" });
 console.log(risk.score); // 40
 console.log(risk.level); // 'HIGH'
 ```
+
+---
+
+Built & maintained by [Sarthak Sharma](https://www.sarthaksharma.com.np) · [Agent Monitor case study](https://www.sarthaksharma.com.np/projects/agent-monitor)

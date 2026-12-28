@@ -112,3 +112,7 @@ const proxy = new McpStdioProxy({
 
 await proxy.start();
 ```
+
+---
+
+Built & maintained by [Sarthak Sharma](https://www.sarthaksharma.com.np) · [Agent Monitor case study](https://www.sarthaksharma.com.np/projects/agent-monitor)

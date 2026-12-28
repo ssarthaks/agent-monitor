@@ -22,7 +22,11 @@
     "url": "git+https://github.com/ssarthaks/agent-monitor.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/ssarthaks/agent-monitor#readme",
+  "homepage": "https://agent-monitor.sarthaksharma.com.np/",
+  "author": {
+    "name": "Sarthak Sharma",
+    "url": "https://www.sarthaksharma.com.np"
+  },
   "bugs": {
     "url": "https://github.com/ssarthaks/agent-monitor/issues"
   },

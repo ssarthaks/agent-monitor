@@ -64,3 +64,7 @@ Local SQLite WAL persistence, atomic approval resolution, in-memory EventBus, SS
 ```bash
 npm install @agent-monitor/server @agent-monitor/core
 ```
+
+---
+
+Built & maintained by [Sarthak Sharma](https://www.sarthaksharma.com.np) · [Agent Monitor case study](https://www.sarthaksharma.com.np/projects/agent-monitor)

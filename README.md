@@ -293,3 +293,7 @@ Agent Monitor is early, and real-world reports are the most useful contribution 
 ## License
 
 [MIT](LICENSE)
+
+---
+
+Built & maintained by [Sarthak Sharma](https://www.sarthaksharma.com.np) · [Agent Monitor case study](https://www.sarthaksharma.com.np/projects/agent-monitor)
