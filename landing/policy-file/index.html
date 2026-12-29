@@ -43,9 +43,9 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+      content="Agent Monitor v5.0.1 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 373/373 Tests, under 1ms overhead, SQLite WAL."
     />
-    <meta property="article:modified_time" content="2026-12-23" />
+    <meta property="article:modified_time" content="2026-12-29" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -57,7 +57,7 @@
     <meta name="twitter:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
     <meta
       name="twitter:image:alt"
-      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+      content="Agent Monitor v5.0.1 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 373/373 Tests, under 1ms overhead, SQLite WAL."
     />
 
     <!-- Structured data: breadcrumb and article -->
@@ -92,7 +92,7 @@
             "mainEntityOfPage": "https://agent-monitor.sarthaksharma.com.np/policy-file",
             "image": "https://agent-monitor.sarthaksharma.com.np/og-image.png",
             "datePublished": "2026-12-23",
-            "dateModified": "2026-12-23",
+            "dateModified": "2026-12-29",
             "inLanguage": "en",
             "author": {
               "@type": "Person",
@@ -110,7 +110,7 @@
               "@type": "SoftwareApplication",
               "name": "Agent Monitor",
               "url": "https://agent-monitor.sarthaksharma.com.np/",
-              "softwareVersion": "5.0.0",
+              "softwareVersion": "5.0.1",
               "applicationCategory": "SecurityApplication",
               "operatingSystem": "macOS, Linux",
               "offers": {
@@ -250,7 +250,7 @@
             >
             <span
               class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-terracotta-light text-terracotta border border-terracotta-border"
-              >v5.0.0</span
+              >v5.0.1</span
             >
           </div>
         </a>
@@ -342,7 +342,7 @@
               class="font-medium text-ink hover:text-terracotta transition-colors"
               >Sarthak Sharma</a
             >, who makes Agent Monitor. Last checked
-            <time datetime="2026-12-23">23 December 2026</time> against version 5.0.0.
+            <time datetime="2026-12-29">29 December 2026</time> against version 5.0.1.
           </p>
 
           <div class="guide mt-8">
@@ -400,7 +400,7 @@
     }
   ]
 }</code></pre>
-            <p>These are the answers version 5.0.0 gives with that file:</p>
+            <p>These are the answers version 5.0.1 gives with that file:</p>
             <div class="table">
               <table>
                 <thead>
@@ -543,14 +543,14 @@ agent-monitor policy rollback &lt;version&gt;  # go back to one</code></pre>
             </div>
             <p>
               Use one with <code>agent-monitor policy preset use strict</code>. It writes the policy file, and won't
-              replace one you already have unless you add <code>--force</code>. In version 5.0.0 the <code>dev</code>
+              replace one you already have unless you add <code>--force</code>. In version 5.0.1 the <code>dev</code>
               preset also blocks tools that delete files, even inside your project.
             </p>
 
             <h2>Gaps to close yourself</h2>
             <p>
               Command rules compare text. They don't understand what a program will do. With only the built-in rules,
-              version 5.0.0 <strong>allows</strong> all of these without asking:
+              version 5.0.1 <strong>allows</strong> all of these without asking:
             </p>
             <ul>
               <li><code>npm i axios</code>, <code>npm ci</code>, <code>npx some-package</code> and <code>pip install some-package</code></li>

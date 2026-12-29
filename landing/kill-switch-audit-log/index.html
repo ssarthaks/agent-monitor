@@ -43,9 +43,9 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+      content="Agent Monitor v5.0.1 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 373/373 Tests, under 1ms overhead, SQLite WAL."
     />
-    <meta property="article:modified_time" content="2026-12-23" />
+    <meta property="article:modified_time" content="2026-12-29" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -57,7 +57,7 @@
     <meta name="twitter:image" content="https://agent-monitor.sarthaksharma.com.np/og-image.png" />
     <meta
       name="twitter:image:alt"
-      content="Agent Monitor v5.0.0 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 358/358 Tests, under 1ms overhead, SQLite WAL."
+      content="Agent Monitor v5.0.1 — Treat AI Agent Actions as Untrusted Syscalls. 14-Stage Control Boundary, 373/373 Tests, under 1ms overhead, SQLite WAL."
     />
 
     <!-- Structured data: breadcrumb and article -->
@@ -92,7 +92,7 @@
             "mainEntityOfPage": "https://agent-monitor.sarthaksharma.com.np/kill-switch-audit-log",
             "image": "https://agent-monitor.sarthaksharma.com.np/og-image.png",
             "datePublished": "2026-12-23",
-            "dateModified": "2026-12-23",
+            "dateModified": "2026-12-29",
             "inLanguage": "en",
             "author": {
               "@type": "Person",
@@ -110,7 +110,7 @@
               "@type": "SoftwareApplication",
               "name": "Agent Monitor",
               "url": "https://agent-monitor.sarthaksharma.com.np/",
-              "softwareVersion": "5.0.0",
+              "softwareVersion": "5.0.1",
               "applicationCategory": "SecurityApplication",
               "operatingSystem": "macOS, Linux",
               "offers": {
@@ -250,7 +250,7 @@
             >
             <span
               class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-terracotta-light text-terracotta border border-terracotta-border"
-              >v5.0.0</span
+              >v5.0.1</span
             >
           </div>
         </a>
@@ -342,7 +342,7 @@
               class="font-medium text-ink hover:text-terracotta transition-colors"
               >Sarthak Sharma</a
             >, who makes Agent Monitor. Last checked
-            <time datetime="2026-12-23">23 December 2026</time> against version 5.0.0.
+            <time datetime="2026-12-29">29 December 2026</time> against version 5.0.1.
           </p>
 
           <div class="guide mt-8">
@@ -376,7 +376,7 @@ agent-monitor kill --session ses_mcp_abc123 --reason "Deleting the wrong files"<
             <h3>Start again</h3>
             <pre tabindex="0"><code>agent-monitor resume --session ses_mcp_abc123</code></pre>
             <p>
-              Always give the id here. In version 5.0.0, <code>resume</code> without an id also picks the most recent
+              Always give the id here. In version 5.0.1, <code>resume</code> without an id also picks the most recent
               running session, so the one you stopped stays stopped.
             </p>
 
@@ -445,7 +445,7 @@ echo $?     # 0 = the chain fits, 3 = it doesn't</code></pre>
             <p>
               Change one word in a copy of the database and the check names the session and the event, then ends with code
               3. If you use it in a script, leave out <code>--json</code>, or read the
-              <code>verified</code> field. In version 5.0.0 the JSON form ends with code 0 even when the check fails.
+              <code>verified</code> field. In version 5.0.1 the JSON form ends with code 0 even when the check fails.
             </p>
 
             <h3>What it can't prove</h3>
