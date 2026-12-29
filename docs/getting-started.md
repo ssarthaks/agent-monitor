@@ -26,7 +26,7 @@ Agent Monitor stores data in SQLite through `better-sqlite3`, a native module. n
 
 ```bash
 npm install -g @agent-monitor/cli
-agent-monitor --version        # 5.0.0
+agent-monitor --version        # 5.0.1
 ```
 
 You can also run any command without installing, with `npx @agent-monitor/cli <command>`.

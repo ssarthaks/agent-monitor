@@ -46,7 +46,7 @@ body:
     attributes:
       label: Agent Monitor version
       description: Output of `agent-monitor --version` (or `npx @agent-monitor/cli --version`)
-      placeholder: "5.0.0"
+      placeholder: "5.0.1"
     validations:
       required: true
   - type: input

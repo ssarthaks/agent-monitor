@@ -182,7 +182,7 @@ export function generateSarifReport(
         tool: {
           driver: {
             name: "Agent Monitor",
-            semanticVersion: "5.0.0",
+            semanticVersion: "5.0.1",
             informationUri: "https://agent-monitor.sarthaksharma.com.np",
             rules: Array.from(rulesMap.values()),
           },

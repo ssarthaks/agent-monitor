@@ -418,7 +418,7 @@ export class MonitorServer {
             status: dbHealth.status,
             database: dbHealth,
             timestamp: Date.now(),
-            version: "5.0.0",
+            version: "5.0.1",
           }),
         );
         return;

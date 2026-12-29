@@ -83,7 +83,7 @@ export async function runSecurityFlowsCommand(
 
   console.log(
     pc.bold(
-      `\nAGENT MONITOR — Behavioral Data Flows & Security Sequences (v5.0.0)\n`,
+      `\nAGENT MONITOR — Behavioral Data Flows & Security Sequences (v5.0.1)\n`,
     ),
   );
 

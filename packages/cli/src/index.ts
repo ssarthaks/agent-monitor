@@ -57,9 +57,9 @@ const program = new Command();
 program
   .name("agent-monitor")
   .description(
-    "Agent Monitor — Production Control Plane & Security Operations for AI Agents (v5.0.0)",
+    "Agent Monitor — Production Control Plane & Security Operations for AI Agents (v5.0.1)",
   )
-  .version("5.0.0");
+  .version("5.0.1");
 
 // 1. Run Agent Task with Policy Monitoring
 program

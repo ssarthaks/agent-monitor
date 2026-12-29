@@ -103,7 +103,7 @@ export async function runHealthCommand(
           },
           workspace: workspaceRoot,
           timestamp: Date.now(),
-          version: "5.0.0",
+          version: "5.0.1",
         },
         null,
         2,
@@ -115,7 +115,7 @@ export async function runHealthCommand(
     return;
   }
 
-  console.log(pc.bold("\nAGENT MONITOR — Health Diagnostics (v5.0.0)\n"));
+  console.log(pc.bold("\nAGENT MONITOR — Health Diagnostics (v5.0.1)\n"));
   console.log(
     `  Overall Status:  ${
       overallStatus === "healthy"

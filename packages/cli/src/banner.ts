@@ -23,7 +23,7 @@ export function printStartupBanner(
       "  " +
       pc.bold(pc.white("AGENT MONITOR")) +
       " " +
-      pc.dim("v5.0.0 — Universal Agent Control Boundary") +
+      pc.dim("v5.0.1 — Universal Agent Control Boundary") +
       "      " +
       pc.bold(pc.cyan("║")),
   );

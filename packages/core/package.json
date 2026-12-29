@@ -1,6 +1,6 @@
 {
   "name": "@agent-monitor/core",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Core domain schema, event types, deterministic risk engine, and policy engine for Agent Monitor",
   "type": "module",
   "main": "./dist/index.js",

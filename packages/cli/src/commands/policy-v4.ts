@@ -359,7 +359,7 @@ export async function runPolicyPresetListCommand(
     return;
   }
 
-  console.log(pc.bold("\nAGENT MONITOR — Curated Policy Presets (v5.0.0)\n"));
+  console.log(pc.bold("\nAGENT MONITOR — Curated Policy Presets (v5.0.1)\n"));
   for (const preset of presets) {
     console.log(
       `  ${pc.cyan(pc.bold(preset.id.padEnd(8)))} - ${pc.bold(preset.name)}`,

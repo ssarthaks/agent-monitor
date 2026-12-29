@@ -6,6 +6,10 @@ Finding IDs (`AM-xx`) refer to [docs/SECURITY_ASSESSMENT.md](docs/SECURITY_ASSES
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-29
+
+A security patch for `mcp proxy`. Everyone who uses the MCP proxy should upgrade. There are no breaking changes to the CLI, the HTTP API or the embedding API.
+
 ### Security fixes
 
 - **MCP proxy:** a downstream response that matches no pending request is no longer forwarded to the client. Before, a tool result that arrived after the request timeout (30 s by default), a second response to the same request, or a response with a changed id type reached the client without redaction, inspection or an audit event. Late results of `tools/call` and `resources/read` are now redacted and recorded as `action.completed`, but not sent. (AM-41)
@@ -100,7 +104,8 @@ Production hardening, resilience and adversarial security. [Release notes](https
 
 Universal agent control boundary and MCP stdio proxy. [Release notes](https://github.com/ssarthaks/agent-monitor/releases/tag/v0.3.0).
 
-[Unreleased]: https://github.com/ssarthaks/agent-monitor/compare/v5.0.0...HEAD
+[Unreleased]: https://github.com/ssarthaks/agent-monitor/compare/v5.0.1...HEAD
+[5.0.1]: https://github.com/ssarthaks/agent-monitor/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/ssarthaks/agent-monitor/compare/v4.2.0...v5.0.0
 [4.2.0]: https://github.com/ssarthaks/agent-monitor/compare/v4.1.1...v4.2.0
 [4.1.1]: https://github.com/ssarthaks/agent-monitor/compare/v4.1.0...v4.1.1

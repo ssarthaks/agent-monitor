@@ -85,7 +85,7 @@ export async function runToolsCommand(
 
   console.log(
     pc.bold(
-      `\nAGENT MONITOR — External Tool Fingerprints & Integrity (v5.0.0)\n`,
+      `\nAGENT MONITOR — External Tool Fingerprints & Integrity (v5.0.1)\n`,
     ),
   );
 

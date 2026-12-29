@@ -588,7 +588,7 @@ export async function runSetupCommand(options: SetupCommandOptions = {}): Promis
     ? "AGENT MONITOR — Restore Original MCP Configurations"
     : options.dryRun
       ? "AGENT MONITOR — Auto-Setup Preview (Dry Run)"
-      : "AGENT MONITOR — One-Command MCP Security Setup (v5.0.0)";
+      : "AGENT MONITOR — One-Command MCP Security Setup (v5.0.1)";
 
   console.log(pc.bold(`\n${modeHeader}\n`));
 
