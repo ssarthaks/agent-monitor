@@ -38,6 +38,7 @@ Before relying on a 🟢 or ❔ row, run `agent-monitor setup --dry-run --valida
 | `tools/list` | Forwarded; tool schemas fingerprinted for in-session rug-pull detection | ✅ in-session; baselines are not persisted across sessions (AM-22) |
 | `notifications/cancelled` (client→server) | Denies a pending approval for that request, suppresses the response, forwards the notification | ✅ `mcp-cancellation.test.ts` |
 | Late, duplicate or malformed responses | Not forwarded; late `tools/call` and `resources/read` results are redacted and audited | ✅ `mcp-uncorrelated-responses.test.ts` |
+| JSON-RPC errors from `tools/call` and `resources/read` | Redacted, limited in size and recorded as `action.failed` | ✅ `mcp-error-responses.test.ts` |
 | Client EOF | Ends the downstream's stdin, force-stops after 2 s | ✅ `mcp-proxy-startup.test.ts` |
 | Downstream exit | Proxy exits with the downstream's exit code | ✅ same |
 | `prompts/*`, `resources/list`, `completion/*`, `logging/*`, `ping` | Forwarded unchanged. Prompt content is not inspected. | 🟢 |

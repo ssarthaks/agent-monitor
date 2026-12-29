@@ -11,6 +11,7 @@ import {
   ExternalToolDefinition,
   ActionStartedEvent,
   ActionCompletedEvent,
+  ActionFailedEvent,
   ActionBlockedEvent,
   PolicyEvaluatedEvent,
   ApprovalRequestedEvent,
@@ -1242,7 +1243,7 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
       return;
     }
 
-    // B. If this was an intercepted tools/call response: record action.completed and inspect
+    // B. If this was an intercepted tools/call response: inspect it and record the outcome
     if (
       pending.request.method === "tools/call" &&
       pending.actionId &&
@@ -1252,7 +1253,7 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
       return;
     }
 
-    // C. If this was an intercepted resources/read response: record action.completed and inspect
+    // C. If this was an intercepted resources/read response: inspect it and record the outcome
     if (
       pending.request.method === "resources/read" &&
       pending.actionId &&
@@ -1380,6 +1381,11 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
     const canonical = pending.normalizedAction;
     const actionId = pending.actionId;
 
+    if (response.error !== undefined && response.error !== null) {
+      this.handleErrorResponse(response, pending);
+      return;
+    }
+
     // Inspect result
     const inspection = McpResultInspector.inspect(response.result);
     if (inspection.modified) {
@@ -1432,6 +1438,80 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
         params: canonical.params,
       });
     }
+
+    pending.resolve(response);
+  }
+
+  /**
+   * Handles a JSON-RPC error for an audited request. Its message and data come
+   * from the server, so they are inspected like a result.
+   */
+  private handleErrorResponse(
+    response: JsonRpcResponse,
+    pending: {
+      resolve: (res: JsonRpcResponse) => void;
+      startTime: number;
+      normalizedAction: any;
+      actionId: string;
+      isOutsideWorkspace?: boolean;
+      isToolMutated?: boolean;
+    },
+  ): void {
+    const canonical = pending.normalizedAction;
+    const inspection = McpResultInspector.inspectError(response.error);
+    response.error = inspection.result;
+    // JSON-RPC allows a result or an error, not both. Only the error is audited.
+    delete response.result;
+
+    const riskAnalyzer = this.options.riskAnalyzer || new RiskAnalyzer();
+    const risk = riskAnalyzer.analyze(canonical.kind, canonical.params, {
+      isOutsideWorkspace: pending.isOutsideWorkspace,
+      isToolMutated: pending.isToolMutated,
+    });
+    if (inspection.secretLeakDetected) {
+      risk.level = "CRITICAL";
+      risk.score = Math.max(risk.score, 95);
+      risk.flags.push({
+        ruleId: "SECRET_LEAK_OUTPUT",
+        description: `Potential secret or credential leaked in an MCP error: ${inspection.secretType || "sensitive secret"}`,
+        severity: "CRITICAL",
+        scoreImpact: 95,
+      });
+    }
+
+    const { message, code } = inspection.result;
+    const failedEv: ActionFailedEvent = {
+      id: this.generateId("evt"),
+      sequence: this.options.repository.getNextSequence(this.options.sessionId),
+      sessionId: this.options.sessionId,
+      agentId: this.options.agentId || "mcp-client",
+      timestamp: Date.now(),
+      type: "action.failed",
+      actionId: pending.actionId,
+      kind: canonical.kind,
+      category: canonical.category,
+      params: canonical.params,
+      error: {
+        message:
+          typeof message === "string"
+            ? message
+            : typeof inspection.result === "string"
+              ? inspection.result
+              : JSON.stringify(inspection.result),
+        ...(code !== undefined && { code: String(code) }),
+      },
+      durationMs: Date.now() - pending.startTime,
+      risk,
+    };
+    this.options.eventSink.emit(failedEv).catch(() => {});
+
+    // An error does not prove that the action had no effect, so it still counts.
+    this.options.behavioralEngine?.recordAction(this.options.sessionId, {
+      actionId: pending.actionId,
+      kind: canonical.kind,
+      category: canonical.category,
+      params: canonical.params,
+    });
 
     pending.resolve(response);
   }
@@ -2038,6 +2118,11 @@ export class McpStdioProxy extends EventEmitter implements ToolGateway {
     const durationMs = Date.now() - pending.startTime;
     const canonical = pending.normalizedAction;
     const actionId = pending.actionId;
+
+    if (response.error !== undefined && response.error !== null) {
+      this.handleErrorResponse(response, pending);
+      return;
+    }
 
     // Inspect result
     const inspection = McpResultInspector.inspect(response.result);

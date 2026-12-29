@@ -48,7 +48,7 @@ export function escalateIncidentIfNeeded(
       title = "Quarantined MCP Source Blocked";
       description = (event as any).reason;
     }
-  } else if (event.type === "action.completed") {
+  } else if (event.type === "action.completed" || event.type === "action.failed") {
     const flags: Array<{ ruleId: string }> = (event as any).risk?.flags || [];
     if (flags.some((f) => SECRET_LEAK_FLAGS.has(f.ruleId))) {
       triggerType = "PRIVATE_KEY_LEAK";

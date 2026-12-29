@@ -60,6 +60,7 @@ npx vitest run packages/core/test/policy-engine.test.ts
 | **Process Timeout Tests** | `packages/agent/test/process-exec-timeout.test.ts` | `run_command` kills commands that ignore SIGTERM or leave background jobs holding the pipe. |
 | **MCP Cancellation Tests** | `packages/gateway/test/mcp-cancellation.test.ts` | `notifications/cancelled` during approval denies the request and never executes it. |
 | **MCP Uncorrelated Response Tests** | `packages/gateway/test/mcp-uncorrelated-responses.test.ts` | Late, duplicate and malformed downstream responses never reach the client; late results are redacted and audited. |
+| **MCP Error Response Tests** | `packages/gateway/test/mcp-error-responses.test.ts` | Secrets in JSON-RPC errors are redacted, audited as `action.failed` and raise an incident; error size limit. |
 | **MCP Normalization Hardening Tests** | `packages/gateway/test/mcp-normalization-hardening.test.ts` | `move_file` source containment, argv-style and compound commands evaluated in full. |
 | **Server Hardening Tests** | `packages/server/test/server-hardening.test.ts` | Host header checks (DNS rebinding), redacted live delivery, idempotent ingestion, redacted approval params. |
 | **Policy Store Tests** | `packages/server/test/policy-store.test.ts` | SQLite as the single policy source: fresh install, one-time import, fail-closed invalid config, drift without silent overwrite, revisions and compare-and-set, export/import round trip, upgrade from a 4.2 database. |

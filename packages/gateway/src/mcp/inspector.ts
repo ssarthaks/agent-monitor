@@ -123,4 +123,27 @@ export class McpResultInspector {
 
     return { modified, result, sizeBytes };
   }
+
+  /** Inspects a JSON-RPC `error`. The returned `result` is still a valid error. */
+  static inspectError(rawError: any): ResultInspection {
+    const redaction = redactSecretsDeep(rawError);
+    let result = redaction.value;
+    const sizeBytes = Buffer.byteLength(JSON.stringify(result), "utf8");
+    const oversized = sizeBytes > MAX_RESULT_BYTES;
+    if (oversized) {
+      const text = typeof result === "string" ? result : String(result.message ?? "");
+      result = {
+        code: Number.isInteger(result.code) ? result.code : -32000,
+        message: `${text.slice(0, 10000)}\n\n[WARNING: Agent Monitor truncated this error because it exceeded the ${MAX_RESULT_BYTES / 1024} KB limit]`,
+      };
+    }
+    return {
+      modified: redaction.hasSecrets || oversized,
+      result,
+      sizeBytes,
+      secretLeakDetected: redaction.hasSecrets,
+      secretType: redaction.types[0],
+      secretTypes: redaction.types,
+    };
+  }
 }

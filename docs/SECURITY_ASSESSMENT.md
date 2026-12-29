@@ -16,7 +16,7 @@ Related documents: [threat-model.md](threat-model.md) (STRIDE model and trust bo
 | :--- | ---: | ---: | ---: | ---: |
 | Critical | 1 | 1 | 0 | 0 |
 | High | 6 | 5 | 1 (AM-20) | 0 |
-| Medium | 16 | 13 | 0 | 3 |
+| Medium | 17 | 14 | 0 | 3 |
 | Low | 17 | 10 | 0 | 7 |
 | Info | 1 | 1 | 0 | 0 |
 
@@ -83,6 +83,7 @@ Neither change protects against code running as the same OS user; see [Residual 
 | AM-38 | Low | **401 responses revealed the token file path** (review of v5.0.0), and with it the home directory and user name, to unauthenticated callers when the file was missing. | Unauthenticated responses use a generic message; `agent-monitor auth status` shows the details locally. | `api-auth.test.ts` |
 | AM-33 | Low | **More than one active policy version was possible.** Activation cleared and set `is_active` without a schema constraint, so concurrent activations from two processes could leave two active rows. | Migration 008 keeps the newest active row and adds a partial unique index allowing at most one active version. | `policy-store.test.ts` (upgrade test) |
 | AM-41 | Medium | **Responses that matched no pending request skipped inspection** (found after v5.0.0, present in v5.0.0). The proxy forwarded them unchanged, so a server that answered after the request timeout, answered twice or returned the id as another type could deliver a result with no redaction, size limit or audit event. | Such responses are never forwarded. Late results are inspected and recorded as `action.completed` (context is kept for the last 100 timed-out requests). Malformed frames are dropped. Requests and notifications from the server still pass. | `mcp-uncorrelated-responses.test.ts` |
+| AM-42 | Medium | **JSON-RPC errors skipped inspection** (found after v5.0.0, present in v5.0.0). Only `result` was inspected. A secret in the message or data of an `error` reached the client unredacted, raised no incident, and the action was recorded as completed without the error. | Errors of `tools/call` and `resources/read` are redacted and limited in size, recorded as `action.failed`, and raise an incident when they contain a secret. | `mcp-error-responses.test.ts` |
 
 ---
 

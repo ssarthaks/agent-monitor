@@ -33,7 +33,7 @@ export interface BaseAgentEvent {
 | **`approval.resolved`** | Emitted once upon human or timeout resolution. | `approvalId`, `actionId`, `decision` (`approved`/`denied`/`expired`), `resolvedBy` |
 | **`action.started`** | Emitted immediately before tool execution begins (only for `ALLOW` or approved actions). | `actionId`, `kind`, `category`, `params`, `risk` |
 | **`action.completed`** | Emitted upon successful tool execution with results and diffs. | `actionId`, `result`, `durationMs`, `metadata` (`diff`, `linesChanged`, `exitCode`) |
-| **`action.failed`** | Emitted when tool execution throws an error. | `actionId`, `error`, `durationMs` |
+| **`action.failed`** | Emitted when tool execution throws an error, or an MCP server answers with a JSON-RPC error. | `actionId`, `error`, `durationMs` |
 | **`action.blocked`** | Emitted when an action is blocked by policy `DENY`, human denial, or Kill Switch. | `actionId`, `reason`, `risk`, `policy` |
 | **`tool.discovered`** | Emitted when an external tool is first discovered with baseline SHA-256 fingerprint. | `toolName`, `source`, `fingerprint`, `description` |
 | **`tool.changed`** | Emitted when an external tool's schema or parameters change at runtime (rug-pull). | `toolName`, `source`, `oldFingerprint`, `newFingerprint`, `changeCount` |

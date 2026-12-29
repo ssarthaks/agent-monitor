@@ -9,10 +9,12 @@ Finding IDs (`AM-xx`) refer to [docs/SECURITY_ASSESSMENT.md](docs/SECURITY_ASSES
 ### Security fixes
 
 - **MCP proxy:** a downstream response that matches no pending request is no longer forwarded to the client. Before, a tool result that arrived after the request timeout (30 s by default), a second response to the same request, or a response with a changed id type reached the client without redaction, inspection or an audit event. Late results of `tools/call` and `resources/read` are now redacted and recorded as `action.completed`, but not sent. (AM-41)
+- **MCP proxy:** JSON-RPC errors from `tools/call` and `resources/read` are now inspected like results. Before, a secret in the message or data of an error reached the client unredacted, raised no incident and was missing from the audit log. (AM-42)
 
 ### Changed
 
 - `mcp proxy` drops malformed frames from the server, such as a response without `"jsonrpc": "2.0"`, and logs a warning with the message id. The request then ends with a timeout error.
+- An MCP action that ends in a JSON-RPC error is recorded as `action.failed` with the redacted error, instead of `action.completed` without a result. If a response has both a result and an error, only the error is passed on.
 
 ## [5.0.0] - 2026-12-06
 

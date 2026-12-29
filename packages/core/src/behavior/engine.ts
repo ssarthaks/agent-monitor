@@ -179,7 +179,9 @@ export class BehavioralEngine {
   ): void {
     const context = this.getContext(sessionId);
     for (const evt of events) {
-      if (evt.type === "action.completed" && evt.actionId && evt.kind) {
+      // A failed action may still have had an effect, so it counts too.
+      const executed = evt.type === "action.completed" || evt.type === "action.failed";
+      if (executed && evt.actionId && evt.kind) {
         if (evt.kind === "file.read" && evt.params?.path) {
           const sensitivity = isSensitivePath(evt.params.path);
           if (sensitivity) {

@@ -645,6 +645,7 @@ export function useSessionStream(targetSessionId?: string | null) {
           completedAt: event.timestamp,
           durationMs: event.durationMs,
           error: event.error,
+          risk: event.risk || a.risk,
         };
       });
     }
